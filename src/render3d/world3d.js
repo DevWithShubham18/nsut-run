@@ -132,7 +132,7 @@ function makeRampTexture() {
 export class World3DEngine {
   constructor(canvas) {
     this.canvas = canvas;
-    this.mapType = 'y'; // 'y' Hybrid | 's' Satellite | 'm' Map
+    this.mapType = 's'; // 's' Satellite | 'y' Hybrid | 'm' Map
     this.showRoadGuides = false;
     this.showBuildings = true;
 
@@ -201,14 +201,14 @@ export class World3DEngine {
       this.dynamicGroup
     );
 
-    // Tile Management
+    // Tile Management (z=18 campus carpet + z=20 ultra-sharp ground around player)
     this.tileTextures = new Map();
     this.tileMeshes18 = new Map();
     this.tileMeshes19 = new Map();
     this.originPx18 = latLngToWorldPx(ORIGIN_LAT, ORIGIN_LNG, 18);
-    this.originPx19 = latLngToWorldPx(ORIGIN_LAT, ORIGIN_LNG, 19);
+    this.originPx19 = latLngToWorldPx(ORIGIN_LAT, ORIGIN_LNG, 20);
     this.mpp18 = metersPerTilePixel(18);
-    this.mpp19 = metersPerTilePixel(19);
+    this.mpp19 = metersPerTilePixel(20);
 
     // Dynamic entity mesh maps
     this.playerMesh = createPlayerCharacter3D();
@@ -247,7 +247,7 @@ export class World3DEngine {
   }
 
   cycleMapType() {
-    const order = ['y', 's', 'm'];
+    const order = ['s', 'y', 'm'];
     const next = order[(order.indexOf(this.mapType) + 1) % order.length];
     this.setMapType(next);
     return next;
@@ -325,9 +325,9 @@ export class World3DEngine {
   }
 
   _spawnTileMesh(tx, ty, z) {
-    const is19 = z === 19;
-    const originPx = is19 ? this.originPx19 : this.originPx18;
-    const mpp = is19 ? this.mpp19 : this.mpp18;
+    const isHiRes = z === 20;
+    const originPx = isHiRes ? this.originPx19 : this.originPx18;
+    const mpp = isHiRes ? this.mpp19 : this.mpp18;
     const size = 256 * mpp;
 
     const worldLeft = (tx * 256 - originPx.x) * mpp;
@@ -337,16 +337,16 @@ export class World3DEngine {
     const geom = new THREE.PlaneGeometry(size + 0.12, size + 0.12);
     const mat = new THREE.MeshLambertMaterial({
       map: tex,
-      polygonOffset: is19,
+      polygonOffset: isHiRes,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
     const mesh = new THREE.Mesh(geom, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(worldLeft + size / 2, is19 ? 0.025 : 0, worldTop + size / 2);
+    mesh.position.set(worldLeft + size / 2, isHiRes ? 0.025 : 0, worldTop + size / 2);
     mesh.receiveShadow = true;
 
-    if (is19) {
+    if (isHiRes) {
       this.tileGroup19.add(mesh);
       this.tileMeshes19.set(`${tx}/${ty}`, mesh);
     } else {
@@ -368,27 +368,27 @@ export class World3DEngine {
   }
 
   updateStreamingTiles(focusX, focusZ) {
-    // Stream crisp z=19 satellite tiles in a 5x5 grid around the camera focus
+    // Stream ultra-crisp z=20 satellite tiles in a 7x7 grid around camera focus
     const ll = metersToLatLng(focusX, focusZ);
-    const px = latLngToWorldPx(ll.lat, ll.lng, 19);
+    const px = latLngToWorldPx(ll.lat, ll.lng, 20);
     const cx = Math.floor(px.x / 256);
     const cy = Math.floor(px.y / 256);
 
     const activeKeys = new Set();
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dy = -3; dy <= 3; dy++) {
         const tx = cx + dx;
         const ty = cy + dy;
         const key = `${tx}/${ty}`;
         activeKeys.add(key);
         if (!this.tileMeshes19.has(key)) {
-          this._spawnTileMesh(tx, ty, 19);
+          this._spawnTileMesh(tx, ty, 20);
         }
       }
     }
 
-    // Prune far z=19 meshes
-    if (this.tileMeshes19.size > 48) {
+    // Prune far z=20 meshes
+    if (this.tileMeshes19.size > 80) {
       for (const [key, mesh] of this.tileMeshes19.entries()) {
         if (!activeKeys.has(key)) {
           this.tileGroup19.remove(mesh);

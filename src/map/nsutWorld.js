@@ -615,17 +615,14 @@ export const STUNT_RAMPS = [
   { id: 'ramp_cricket', label: 'CRICKET BOUNDARY JUMP', ...latLngToMeters(28.61035, 77.04105), angle: 1.57, w: 10, l: 16 },
 ];
 
-// Verified working Google Street View coverage nodes across NSUT & perimeter roads
+// Verified working eye-level Google Street View coverage nodes across NSUT & perimeter roads
 export const STREET_VIEW_NODES = [
-  { id: 'sv_admin_campus', label: 'Academic Avenue / Admin Plaza', lat: 28.60985, lng: 77.03695, heading: 65 },
-  { id: 'sv_main_gate', label: 'NSUT Main Gate (Azad Hind Fauj Marg)', lat: 28.60905, lng: 77.03428, heading: 70 },
-  { id: 'sv_campus_entry', label: 'Main Campus Entry Road', lat: 28.60945, lng: 77.03555, heading: 70 },
-  { id: 'sv_fountain', label: 'Central Fountain Plaza', lat: 28.61018, lng: 77.03758, heading: 90 },
-  { id: 'sv_library', label: 'Central Library Walkway', lat: 28.61045, lng: 77.03915, heading: 240 },
+  { id: 'sv_admin_campus', label: 'Academic Avenue / Admin Block', lat: 28.60985, lng: 77.03695, heading: 65 },
+  { id: 'sv_bus_stop', label: 'NSUT Main Gate / Mall Rd', lat: 28.60870, lng: 77.03442, heading: 45 },
   { id: 'sv_north_gate', label: 'North Hostel Gate (Mall Rd)', lat: 28.61310, lng: 77.03315, heading: 90 },
+  { id: 'sv_library', label: 'Central Library Plaza', lat: 28.61045, lng: 77.03915, heading: 240 },
+  { id: 'sv_track', label: '400m Running Track & Sports Complex', lat: 28.60872, lng: 77.04115, heading: 180 },
   { id: 'sv_mall_mid', label: 'Azad Hind Fauj Marg Mid', lat: 28.61050, lng: 77.03385, heading: 90 },
-  { id: 'sv_bus_stop', label: 'NSUT Bus Stop (Mall Rd)', lat: 28.60870, lng: 77.03442, heading: 70 },
-  { id: 'sv_track', label: '400m Running Track / Sports Ground', lat: 28.60872, lng: 77.04115, heading: 180 },
   { id: 'sv_dduc_rd', label: 'Sector-3 / DDUC Approach Rd', lat: 28.60630, lng: 77.03845, heading: 0 },
 ];
 

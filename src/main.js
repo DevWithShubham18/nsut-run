@@ -35,9 +35,9 @@ const missionManager = new MissionManager();
 const hud = new HudManager();
 
 const CAMERA_MODES = [
-  { id: 'chase', label: 'CAM: CHASE 3D', distWalk: 7.5, heightWalk: 3.4, distDrive: 13.5, heightDrive: 5.6, lookUp: 1.5 },
-  { id: 'low', label: 'CAM: ACTION LOW', distWalk: 5.2, heightWalk: 2.3, distDrive: 9.2, heightDrive: 3.6, lookUp: 1.3 },
-  { id: 'sky', label: 'CAM: TACTICAL HIGH', distWalk: 18, heightWalk: 16, distDrive: 28, heightDrive: 24, lookUp: 0.8 },
+  { id: 'chase', label: 'CAM: CHASE 3D', distWalk: 7.2, heightWalk: 3.2, distDrive: 10.6, heightDrive: 4.3, lookUp: 1.4 },
+  { id: 'low', label: 'CAM: ACTION LOW', distWalk: 5.0, heightWalk: 2.2, distDrive: 7.6, heightDrive: 2.8, lookUp: 1.1 },
+  { id: 'sky', label: 'CAM: TACTICAL HIGH', distWalk: 18, heightWalk: 16, distDrive: 24, heightDrive: 20, lookUp: 0.8 },
 ];
 
 const state = {
@@ -67,7 +67,7 @@ const player = {
   vz: 0,
   vx: 0,
   vy: 0,
-  angle: 0.22,
+  angle: -0.32,
   hp: 100,
   stamina: 100,
   vehicle: null,
@@ -75,7 +75,7 @@ const player = {
 };
 
 const cameraCtrl = {
-  yaw: 0.22,
+  yaw: -0.32,
   pitchOffset: 0,
   zoomOffset: 0,
   dragging: false,
@@ -84,11 +84,11 @@ const cameraCtrl = {
   manualOrbitTimer: 0,
   focusX: mainGate.x,
   focusZ: mainGate.y,
-  camX: mainGate.x - 12,
-  camY: 8,
-  camZ: mainGate.y - 4,
+  camX: mainGate.x - 10,
+  camY: 6,
+  camZ: mainGate.y + 3,
   lookX: mainGate.x,
-  lookY: 1.5,
+  lookY: 1.4,
   lookZ: mainGate.y,
   shake: 0,
 };
@@ -244,22 +244,22 @@ document.getElementById('btn-start-game').addEventListener('click', () => {
 function startGame() {
   entities.spawnInitialWorld();
 
-  // Spawn starter ride right inside Main Gate plaza, and start Main Character ON FOOT beside it!
-  const carPos = { x: mainGate.x + 8, y: mainGate.y + 1.5 };
-  const starter = createVehicle(state.starterRide, carPos.x, carPos.y, 0.22, {
+  // Spawn starter ride right inside Main Gate plaza facing Academic Avenue, and start Main Character ON FOOT beside it!
+  const carPos = { x: mainGate.x + 8.5, y: mainGate.y - 1.5 };
+  const starter = createVehicle(state.starterRide, carPos.x, carPos.y, -0.32, {
     driver: null,
   });
   entities.vehicles.unshift(starter);
 
   player.vehicle = null;
   player.x = mainGate.x + 3.2;
-  player.y = mainGate.y + 3.2;
+  player.y = mainGate.y + 0.5;
   player.z = 0;
   player.vz = 0;
-  player.angle = 0.22;
+  player.angle = -0.32;
   player.hp = 100;
 
-  cameraCtrl.yaw = 0.22;
+  cameraCtrl.yaw = -0.32;
   cameraCtrl.focusX = player.x;
   cameraCtrl.focusZ = player.y;
 
@@ -704,8 +704,8 @@ function update3DCamera(dt, nowMs) {
   const dist = Math.max(3.8, distBase + cameraCtrl.zoomOffset);
   const height = Math.max(1.8, heightBase + cameraCtrl.pitchOffset);
 
-  const targetFocusX = player.x + (inVeh ? player.vehicle.vx * 0.14 : 0);
-  const targetFocusZ = player.y + (inVeh ? player.vehicle.vy * 0.14 : 0);
+  const targetFocusX = player.x + (inVeh ? player.vehicle.vx * 0.02 : 0);
+  const targetFocusZ = player.y + (inVeh ? player.vehicle.vy * 0.02 : 0);
 
   cameraCtrl.focusX += (targetFocusX - cameraCtrl.focusX) * Math.min(1, 12 * dt);
   cameraCtrl.focusZ += (targetFocusZ - cameraCtrl.focusZ) * Math.min(1, 12 * dt);
@@ -927,6 +927,7 @@ function frame(now) {
 
     hud.update(dt, {
       player,
+      entities,
       cash: state.cash,
       wantedSystem,
       missionManager,

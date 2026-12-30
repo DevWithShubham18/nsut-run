@@ -36,8 +36,9 @@ export const MISSIONS = [
   {
     id: 'moksha_vip',
     title: 'Moksha Fest Headliner Run',
-    subtitle: 'Escort the VIP artist from Main Gate to Moksha Ground. Shake Security!',
+    subtitle: 'Escort the VIP artist from Main Gate Plaza to Moksha Ground. Shake Security!',
     startLandmark: 'main_gate',
+    startPos: latLngToMeters(28.60958, 77.03595),
     reward: 3500,
     timeLimit: 68,
     wantedStars: 2,
@@ -145,7 +146,7 @@ export class MissionManager {
   getMarkers() {
     if (this.active) return [];
     return MISSIONS.map((m) => {
-      const lm = getLm(m.startLandmark);
+      const lm = m.startPos || getLm(m.startLandmark);
       return {
         mission: m,
         x: lm.x,
@@ -189,7 +190,7 @@ export class MissionManager {
       if (this.cooldown <= 0) {
         // Check proximity to start ring
         for (const m of MISSIONS) {
-          const lm = getLm(m.startLandmark);
+          const lm = m.startPos || getLm(m.startLandmark);
           if (distanceMeters(player.x, player.y, lm.x, lm.y) < 5.2) {
             this.startMission(m, wantedSystem, hooks);
             break;

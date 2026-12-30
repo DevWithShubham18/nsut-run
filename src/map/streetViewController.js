@@ -170,7 +170,7 @@ export class StreetViewController {
 
   _buildEmbedUrl(lat, lng, headingDeg) {
     const h = Math.round(((headingDeg % 360) + 360) % 360);
-    return `https://www.google.com/maps/embed?origin=mfe&pb=!6m6!1m5!2m2!1d${lat.toFixed(6)}!2d${lng.toFixed(6)}!4f${h}!5f1`;
+    return `https://www.google.com/maps/embed?origin=mfe&pb=!6m7!1m6!2m2!1d${lat.toFixed(6)}!2d${lng.toFixed(6)}!3f${h}!4f0!5f1`;
   }
 
   _buildExternalUrl(lat, lng, headingDeg) {
