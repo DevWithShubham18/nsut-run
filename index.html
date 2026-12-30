@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>NSUT RUN — GTA Campus Edition | Real Google Maps &amp; Street View</title>
+    <meta
+      name="description"
+      content="Open-world GTA-style campus driving and free-roam game set on the real Netaji Subhas University of Technology (NSUT Dwarka) Google Maps Satellite &amp; Street View."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main id="game-root">
+      <canvas id="game-canvas" aria-label="NSUT Run GTA Campus Map Canvas"></canvas>
+
+      <!-- Top-Left Tactical Controls -->
+      <header class="hud-top-left" aria-label="Game controls">
+        <div class="brand-chip">
+          <span class="brand-mark">NSUT</span>
+          <span class="brand-sub">RUN • DWARKA SEC-3</span>
+        </div>
+        <div class="toolbar-row">
+          <button id="btn-map-layer" class="hud-btn" title="Cycle Google Map Layer (M)">
+            <span id="hud-map-layer">GOOGLE HYBRID</span>
+          </button>
+          <button id="btn-tod" class="hud-btn" title="Cycle Time of Day (T)">
+            <span id="hud-tod-badge">AFTERNOON</span>
+          </button>
+          <button id="btn-full-map" class="hud-btn" title="Campus GPS & Landmarks (Tab)">
+            CAMPUS GPS [TAB]
+          </button>
+          <button id="btn-street-view" class="hud-btn accent" title="Toggle Full Street View (V)">
+            STREET VIEW [V]
+          </button>
+          <button id="btn-mute" class="hud-btn icon-only" title="Toggle Audio (U)">🔊</button>
+          <button id="btn-settings" class="hud-btn icon-only" title="Google Maps API Settings">⚙</button>
+        </div>
+      </header>
+
+      <!-- Top-Center Alerts & Active Mission -->
+      <section class="hud-top-center" aria-live="polite">
+        <div id="hud-mission-box" class="mission-box">
+          <div class="mission-head">
+            <span id="hud-mission-title">MISSION</span>
+            <span id="hud-mission-timer" class="mission-timer">00.0s</span>
+          </div>
+          <div id="hud-mission-desc" class="mission-desc">Drive to target</div>
+        </div>
+        <div id="hud-lap-banner" class="lap-banner">400m TRACK LAP: 0.0s</div>
+        <div id="hud-toast" class="toast-banner"></div>
+        <div id="hud-stunt-banner" class="stunt-banner"></div>
+      </section>
+
+      <!-- Top-Right GTA Stats & Live Street View Dashcam -->
+      <aside class="hud-top-right">
+        <div class="stats-panel">
+          <div class="stats-top">
+            <div id="hud-wanted-stars" class="wanted-stars" title="NSUT Security Alert Level"></div>
+            <div id="hud-cash" class="cash-display">₹2,500</div>
+          </div>
+          <div class="bars-grid">
+            <div class="bar-row">
+              <span class="bar-lbl">HP</span>
+              <div class="bar-track"><div id="hud-health-fill" class="bar-fill"></div></div>
+            </div>
+            <div class="bar-row">
+              <span class="bar-lbl">N₂O</span>
+              <div class="bar-track"><div id="hud-nitro-fill" class="bar-fill nitro"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Google Street View Dashcam PiP -->
+        <div id="sv-pip-card" class="sv-pip-card">
+          <div class="sv-pip-head">
+            <span class="sv-live-dot"></span>
+            <span class="sv-pip-title">GOOGLE STREET VIEW CAM</span>
+            <div class="sv-pip-actions">
+              <button id="btn-sv-sync" class="sv-mini-btn" title="Sync Street View to current position">SYNC</button>
+              <button id="btn-sv-expand" class="sv-mini-btn" title="Expand Full Street View (V)">⤢</button>
+              <button id="btn-sv-collapse" class="sv-mini-btn" title="Minimize Dashcam">–</button>
+            </div>
+          </div>
+          <div class="sv-pip-viewport">
+            <iframe
+              id="sv-pip-frame"
+              title="NSUT Live Google Street View Dashcam"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+              allowfullscreen
+            ></iframe>
+            <div id="sv-pip-sdk" class="sv-sdk-host"></div>
+          </div>
+          <div id="hud-sv-pip-status" class="sv-pip-footer">NSUT Main Gate (Azad Hind Fauj Marg)</div>
+        </div>
+      </aside>
+
+      <!-- Bottom-Left Circular GTA Radar -->
+      <section class="hud-bottom-left">
+        <div class="radar-wrap">
+          <canvas id="radar-canvas" width="210" height="210" aria-label="Campus Radar"></canvas>
+        </div>
+        <div class="zone-stack">
+          <div id="hud-street-banner" class="street-name">AZAD HIND FAUJ MARG</div>
+          <div class="coords-readout" id="hud-coords">28.61020° N, 77.03770° E</div>
+        </div>
+      </section>
+
+      <!-- Bottom-Center Contextual Prompt & Keybind Hints -->
+      <div class="hud-bottom-center">
+        <div id="hud-action-prompt" class="action-prompt">[F] ENTER VEHICLE</div>
+        <div class="controls-strip">
+          <span><b>WASD</b> Drive / Walk</span>
+          <span><b>SPACE</b> Handbrake Drift</span>
+          <span><b>SHIFT</b> Nitro / Sprint</span>
+          <span><b>F</b> Enter / Exit</span>
+          <span><b>H</b> Horn / Siren</span>
+          <span><b>V</b> Street View</span>
+          <span><b>TAB</b> Campus GPS</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Speedometer -->
+      <section class="hud-bottom-right">
+        <div class="speedo-card">
+          <div class="speedo-main">
+            <span id="hud-speed-val" class="speedo-val">0</span>
+            <span class="speedo-unit">KM/H</span>
+          </div>
+          <div id="hud-vehicle-name" class="vehicle-name">DAY SCHOLAR SWIFT</div>
+          <div id="hud-surface-tag" class="surface-tag">NSUT CAMPUS</div>
+        </div>
+      </section>
+
+      <!-- Mobile Touch Controls (auto-shown on touch/narrow viewports) -->
+      <div id="touch-controls" class="touch-controls" aria-hidden="true">
+        <div class="touch-pad-left">
+          <button class="touch-btn" data-key="KeyA">◀</button>
+          <button class="touch-btn" data-key="KeyD">▶</button>
+        </div>
+        <div class="touch-pad-right">
+          <button class="touch-btn small" data-key="KeyF">F</button>
+          <button class="touch-btn small" data-key="ShiftLeft">N₂O</button>
+          <button class="touch-btn" data-key="Space">DRIFT</button>
+          <button class="touch-btn" data-key="KeyS">▼</button>
+          <button class="touch-btn go" data-key="KeyW">▲</button>
+        </div>
+      </div>
+
+      <!-- Full-Screen Google Street View Explorer Overlay -->
+      <div id="sv-full-overlay" class="modal-overlay sv-full-overlay" hidden>
+        <div class="sv-full-topbar">
+          <div class="sv-full-info">
+            <span class="sv-live-dot"></span>
+            <strong>NSUT GOOGLE STREET VIEW EXPLORER</strong>
+            <span id="hud-sv-full-label" class="sv-full-coords"></span>
+          </div>
+          <div class="sv-full-controls">
+            <label class="sv-toggle">
+              <input type="checkbox" id="chk-sv-snap" checked />
+              <span>Snap to Campus Road Coverage</span>
+            </label>
+            <a id="link-sv-external" class="hud-btn" target="_blank" rel="noopener noreferrer">
+              OPEN IN GOOGLE MAPS ↗
+            </a>
+            <button id="btn-sv-close" class="hud-btn accent">BACK TO GTA [V / ESC]</button>
+          </div>
+        </div>
+        <div class="sv-anchor-bar" id="sv-anchor-list"></div>
+        <div class="sv-full-stage">
+          <iframe
+            id="sv-full-frame"
+            title="Full NSUT Google Street View"
+            referrerpolicy="no-referrer-when-downgrade"
+            allowfullscreen
+          ></iframe>
+          <div id="sv-full-sdk" class="sv-sdk-host"></div>
+        </div>
+      </div>
+
+      <!-- Campus GPS & Landmarks Modal (TAB) -->
+      <div id="gps-modal" class="modal-overlay" hidden>
+        <div class="modal-card gps-card">
+          <div class="modal-head">
+            <h2>NSUT DWARKA • CAMPUS GPS &amp; LANDMARKS</h2>
+            <button id="btn-gps-close" class="hud-btn">CLOSE [TAB / ESC]</button>
+          </div>
+          <div class="gps-grid">
+            <div class="gps-map-pane">
+              <canvas id="full-map-canvas" width="520" height="520"></canvas>
+              <div class="gps-legend">
+                <span><i class="dot player"></i> You</span>
+                <span><i class="dot landmark"></i> Campus POI</span>
+                <span><i class="dot mission"></i> Mission</span>
+                <span><i class="dot security"></i> Security</span>
+              </div>
+            </div>
+            <div class="gps-list-pane">
+              <div class="gps-subhead">ICONIC NSUT LOCATIONS</div>
+              <div id="landmark-list" class="poi-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Google Maps API Key & Settings Modal -->
+      <div id="settings-modal" class="modal-overlay" hidden>
+        <div class="modal-card settings-card">
+          <div class="modal-head">
+            <h2>GOOGLE MAPS &amp; GAME SETTINGS</h2>
+            <button id="btn-settings-close" class="hud-btn">DONE</button>
+          </div>
+          <div class="settings-body">
+            <div class="setting-block">
+              <label for="input-gmaps-key">Optional Google Maps JavaScript API Key</label>
+              <p class="setting-hint">
+                Works out of the box without any key using live Google Satellite/Hybrid tiles &amp; Street View embeds.
+                Paste an API key below if you want the official <code>google.maps.StreetViewPanorama</code> SDK with
+                real-time heading lock and blue-line street snapping.
+              </p>
+              <div class="key-row">
+                <input
+                  id="input-gmaps-key"
+                  type="password"
+                  placeholder="AIza... (optional)"
+                  autocomplete="off"
+                />
+                <button id="btn-save-key" class="hud-btn accent">APPLY KEY</button>
+                <button id="btn-clear-key" class="hud-btn">CLEAR</button>
+              </div>
+              <div id="key-status-msg" class="key-status"></div>
+            </div>
+
+            <div class="setting-block row-checks">
+              <label><input type="checkbox" id="chk-road-guides" /> Show Campus Road Guides Overlay</label>
+              <label><input type="checkbox" id="chk-buildings-25d" checked /> Show 2.5D Extruded Building Walls</label>
+              <label><input type="checkbox" id="chk-rotate-radar" checked /> Rotate Radar with Heading</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title / Splash Overlay over live NSUT Google Map -->
+      <div id="start-overlay" class="start-overlay">
+        <div class="start-panel">
+          <div class="start-kicker">NETAJI SUBHAS UNIVERSITY OF TECHNOLOGY • SECTOR-3, DWARKA</div>
+          <h1 class="start-title">NSUT RUN</h1>
+          <p class="start-copy">
+            2.5D top-down GTA free-roam directly over live Google Maps satellite imagery of NSUT campus, paired with
+            synced Google Street View. Drift around Central Fountain, tear up Moksha Ground, hit the 400m track, and
+            outrun Campus Security.
+          </p>
+
+          <div class="starter-pick">
+            <div class="pick-label">SELECT STARTER RIDE AT MAIN GATE</div>
+            <div class="starter-grid" id="starter-vehicles">
+              <button class="ride-card active" data-ride="gt_supercar">
+                <strong>MOKSHA GT</strong>
+                <span>155 km/h • Supercar Drift</span>
+              </button>
+              <button class="ride-card" data-ride="pulsar_bike">
+                <strong>HOSTEL RAIDER 220</strong>
+                <span>130 km/h • Agile Bike</span>
+              </button>
+              <button class="ride-card" data-ride="auto_rickshaw">
+                <strong>DWARKA AUTO</strong>
+                <span>75 km/h • Classic 3-Wheeler</span>
+              </button>
+              <button class="ride-card" data-ride="campus_cart">
+                <strong>ECO GOLF CART</strong>
+                <span>58 km/h • Campus Cruiser</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="start-actions">
+            <button id="btn-start-game" class="btn-play">DROP INTO NSUT CAMPUS</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wasted / Busted Overlay -->
+      <div id="busted-overlay" class="busted-overlay" hidden>
+        <div class="busted-banner" id="busted-title">DETAINED BY SECURITY</div>
+        <div class="busted-sub" id="busted-sub">Escorted back to NSUT Main Gate • -₹250 fine</div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
