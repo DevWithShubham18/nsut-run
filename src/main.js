@@ -185,6 +185,8 @@ window.addEventListener(
         const muted = sound.toggleMute();
         document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
       }
+    } else if (e.code === 'KeyX') {
+      if (allowToggle('KeyX', 220)) toggleHudVisibility();
     }
   },
   { signal: inputAbort.signal }
@@ -321,22 +323,23 @@ document.getElementById('btn-start-game').addEventListener('click', () => {
 function startGame() {
   entities.spawnInitialWorld();
 
-  // Spawn starter ride right inside Main Gate plaza facing Academic Avenue, and start Main Character ON FOOT beside it!
-  const carPos = { x: mainGate.x + 8.5, y: mainGate.y - 1.5 };
-  const starter = createVehicle(state.starterRide, carPos.x, carPos.y, -0.32, {
+  // Spawn Main Character at NSUT Main Gate entrance looking straight through the brick archway down Palm Avenue,
+  // with the starter ride parked cleanly alongside the right curb within immediate [F] reach!
+  const carPos = { x: mainGate.x - 1.2, y: mainGate.y + 2.4 };
+  const starter = createVehicle(state.starterRide, carPos.x, carPos.y, -0.22, {
     driver: null,
   });
   entities.vehicles.unshift(starter);
 
   player.vehicle = null;
-  player.x = mainGate.x + 3.2;
-  player.y = mainGate.y + 0.5;
+  player.x = mainGate.x - 5.2;
+  player.y = mainGate.y - 0.8;
   player.z = 0;
   player.vz = 0;
-  player.angle = -0.32;
+  player.angle = -0.22;
   player.hp = 100;
 
-  cameraCtrl.yaw = -0.32;
+  cameraCtrl.yaw = -0.22;
   cameraCtrl.focusX = player.x;
   cameraCtrl.focusZ = player.y;
 
@@ -442,6 +445,14 @@ function cycleCameraMode() {
   hud.showToast(`3D Camera: ${mode.label.replace('CAM: ', '')}`);
 }
 
+function toggleHudVisibility() {
+  const root = document.getElementById('game-root');
+  if (!root) return;
+  const hidden = root.classList.toggle('hud-hidden');
+  const btn = document.getElementById('btn-toggle-hud');
+  if (btn) btn.textContent = hidden ? 'SHOW HUD [X]' : 'HUD [X]';
+}
+
 // Toolbar & Modals
 document.getElementById('btn-map-layer').addEventListener('click', () => {
   world3d.cycleMapType();
@@ -449,6 +460,7 @@ document.getElementById('btn-map-layer').addEventListener('click', () => {
 });
 document.getElementById('btn-camera-mode').addEventListener('click', cycleCameraMode);
 document.getElementById('btn-tod').addEventListener('click', cycleTimeOfDay);
+document.getElementById('btn-toggle-hud')?.addEventListener('click', toggleHudVisibility);
 document.getElementById('btn-mute').addEventListener('click', () => {
   const muted = sound.toggleMute();
   document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';

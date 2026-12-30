@@ -41,10 +41,10 @@ body,
 /* HUD Buttons & Chips */
 .hud-top-left {
   position: fixed;
-  top: 14px;
-  left: 14px;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
   z-index: 20;
-  max-width: 390px;
+  max-width: min(410px, calc(100vw - 290px));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -229,18 +229,18 @@ body,
 /* Top-Right GTA Stats + Street View PiP */
 .hud-top-right {
   position: fixed;
-  top: 14px;
-  right: 14px;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
   z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
 
 .stats-panel {
-  width: 248px;
-  padding: 10px 12px;
+  width: 236px;
+  padding: 8px 12px;
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
   backdrop-filter: blur(8px);
@@ -323,7 +323,7 @@ body,
 
 /* Street View Live Dashcam PiP */
 .sv-pip-card {
-  width: 280px;
+  width: 252px;
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
   backdrop-filter: blur(10px);
@@ -384,7 +384,7 @@ body,
 .sv-pip-viewport {
   position: relative;
   width: 100%;
-  height: 165px;
+  height: 142px;
   background: #0f172a;
 }
 
@@ -413,19 +413,19 @@ body,
 /* Bottom-Left Radar */
 .hud-bottom-left {
   position: fixed;
-  bottom: 14px;
-  left: 14px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(14px, env(safe-area-inset-left));
   z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 7px;
   pointer-events: none;
 }
 
 .radar-wrap {
-  width: 178px;
-  height: 178px;
+  width: 156px;
+  height: 156px;
   border-radius: 50%;
   background: rgba(8, 12, 18, 0.88);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
@@ -434,8 +434,8 @@ body,
 }
 
 #radar-canvas {
-  width: 178px;
-  height: 178px;
+  width: 156px;
+  height: 156px;
   border-radius: 50%;
 }
 
@@ -467,11 +467,11 @@ body,
 /* Bottom-Center Prompt & Controls */
 .hud-bottom-center {
   position: fixed;
-  bottom: 14px;
+  bottom: max(12px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
-  max-width: calc(100vw - 520px);
+  max-width: calc(100vw - 470px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -518,8 +518,8 @@ body,
 /* Bottom-Right Speedometer */
 .hud-bottom-right {
   position: fixed;
-  bottom: 14px;
-  right: 14px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
   z-index: 20;
   pointer-events: none;
 }
@@ -1077,17 +1077,68 @@ body,
   border-color: rgba(34, 197, 94, 0.7);
 }
 
-@media (max-width: 820px) {
+.hud-hidden .hud-top-center,
+.hud-hidden .hud-top-right,
+.hud-hidden .hud-bottom-left,
+.hud-hidden .hud-bottom-right,
+.hud-hidden .controls-strip,
+.hud-hidden .brand-chip,
+.hud-hidden .toolbar-row > :not(#btn-toggle-hud) {
+  display: none !important;
+}
+
+@media (max-width: 920px), (max-height: 540px) {
+  .hud-top-left {
+    max-width: 245px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .hud-btn {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+  .mission-box {
+    min-width: 175px;
+    max-width: 230px;
+    padding: 5px 9px;
+  }
+  #hud-mission-title {
+    font-size: 16px;
+  }
+  .mission-desc {
+    font-size: 11px;
+  }
+  .stats-panel {
+    width: 185px;
+    padding: 6px 8px;
+  }
+  .cash-display {
+    font-size: 20px;
+  }
   .sv-pip-card {
-    width: 210px;
+    width: 192px;
   }
   .sv-pip-viewport {
-    height: 118px;
+    height: 98px;
   }
   .radar-wrap,
   #radar-canvas {
-    width: 144px;
-    height: 144px;
+    width: 112px;
+    height: 112px;
+  }
+  .zone-stack {
+    max-width: 185px;
+  }
+  .street-name {
+    font-size: 14px;
+  }
+  .speedo-card {
+    min-width: 132px;
+    padding: 6px 10px;
+  }
+  .speedo-val {
+    font-size: 26px;
   }
   .controls-strip {
     display: none;
@@ -1098,12 +1149,13 @@ body,
   .starter-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (pointer: coarse) and (max-width: 920px) {
   .touch-controls {
     display: flex;
   }
-  .hud-bottom-left {
-    bottom: 84px;
-  }
+  .hud-bottom-left,
   .hud-bottom-right {
     bottom: 84px;
   }
