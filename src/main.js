@@ -36,6 +36,7 @@ const hud = new HudManager();
 
 const CAMERA_MODES = [
   { id: 'chase', label: 'CAM: CHASE 3D', distWalk: 7.2, heightWalk: 3.2, distDrive: 10.6, heightDrive: 4.3, lookUp: 1.4 },
+  { id: 'first', label: 'CAM: 1ST PERSON', distWalk: 0.15, heightWalk: 1.68, distDrive: 0.55, heightDrive: 1.48, lookUp: 1.68 },
   { id: 'low', label: 'CAM: ACTION LOW', distWalk: 5.0, heightWalk: 2.2, distDrive: 7.6, heightDrive: 2.8, lookUp: 1.1 },
   { id: 'sky', label: 'CAM: TACTICAL HIGH', distWalk: 18, heightWalk: 16, distDrive: 24, heightDrive: 20, lookUp: 0.8 },
 ];
@@ -770,6 +771,31 @@ function update3DCamera(dt, nowMs) {
     }
   }
 
+  if (mode.id === 'first') {
+    const baseZ = player.vehicle ? player.vehicle.z : player.z;
+    const eyeHeight = baseZ + (inVeh ? mode.heightDrive : mode.heightWalk);
+    const fwdX = Math.cos(cameraCtrl.yaw);
+    const fwdZ = Math.sin(cameraCtrl.yaw);
+    const fwdOffset = inVeh ? mode.distDrive : mode.distWalk;
+
+    cameraCtrl.focusX = player.x;
+    cameraCtrl.focusZ = player.y;
+    cameraCtrl.camX = player.x + fwdX * fwdOffset;
+    cameraCtrl.camZ = player.y + fwdZ * fwdOffset;
+    cameraCtrl.camY = eyeHeight;
+
+    const shakeX = cameraCtrl.shake > 0 ? (Math.random() - 0.5) * cameraCtrl.shake * 0.08 : 0;
+    const shakeY = cameraCtrl.shake > 0 ? (Math.random() - 0.5) * cameraCtrl.shake * 0.08 : 0;
+    if (cameraCtrl.shake > 0) cameraCtrl.shake = Math.max(0, cameraCtrl.shake - 20 * dt);
+
+    const lookDist = 24;
+    const vertAim = clamp(-cameraCtrl.pitchOffset * 3.2, -11, 9);
+    cameraCtrl.lookX = cameraCtrl.camX + fwdX * lookDist + shakeX;
+    cameraCtrl.lookY = eyeHeight + vertAim + shakeY;
+    cameraCtrl.lookZ = cameraCtrl.camZ + fwdZ * lookDist;
+    return;
+  }
+
   const speed = inVeh
     ? Math.hypot(player.vehicle.vx, player.vehicle.vy)
     : Math.hypot(player.vx, player.vy);
@@ -836,6 +862,7 @@ function frame(now) {
       missionManager,
       gpsTarget: hud.gpsTarget,
       cameraState: cameraCtrl,
+      hidePlayerMesh: CAMERA_MODES[state.camModeIdx].id === 'first',
     });
     return;
   }
@@ -1024,6 +1051,7 @@ function frame(now) {
     missionManager,
     gpsTarget: hud.gpsTarget,
     cameraState: cameraCtrl,
+    hidePlayerMesh: CAMERA_MODES[state.camModeIdx].id === 'first',
   });
 }
 
