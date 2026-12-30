@@ -122,9 +122,22 @@ function isInputFocused() {
   return active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
 }
 
+let lastToggleTime = 0;
+function allowToggle(code) {
+  const now = performance.now();
+  if (now - lastToggleTime < 180 && (code === 'KeyF' || code === 'Enter' || code === 'KeyC' || code === 'KeyV')) {
+    return false;
+  }
+  lastToggleTime = now;
+  return true;
+}
+
 window.addEventListener('keydown', (e) => {
   if (isInputFocused()) return;
+  if (e.code === 'Space') e.preventDefault();
   keys.add(e.code);
+
+  if (e.repeat) return;
 
   if (e.code === 'Tab') {
     e.preventDefault();
@@ -139,12 +152,12 @@ window.addEventListener('keydown', (e) => {
 
   if (!state.started) return;
 
-  if (e.code === 'KeyF' || e.code === 'Enter') {
+  if ((e.code === 'KeyF' || e.code === 'Enter') && allowToggle(e.code)) {
     e.preventDefault();
     handleEnterExitVehicle();
-  } else if (e.code === 'KeyV') {
+  } else if (e.code === 'KeyV' && allowToggle(e.code)) {
     toggleFullStreetView();
-  } else if (e.code === 'KeyC') {
+  } else if (e.code === 'KeyC' && allowToggle(e.code)) {
     cycleCameraMode();
   } else if (e.code === 'KeyM') {
     world3d.cycleMapType();
@@ -157,6 +170,12 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyU') {
     const muted = sound.toggleMute();
     document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (e.target instanceof HTMLElement && e.target.closest('button')) {
+    setTimeout(() => document.activeElement?.blur?.(), 0);
   }
 });
 
