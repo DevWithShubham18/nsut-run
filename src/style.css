@@ -489,6 +489,8 @@ body,
   letter-spacing: 0.08em;
   color: #fef08a;
   white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .action-prompt.visible {

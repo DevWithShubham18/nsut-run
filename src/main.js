@@ -114,102 +114,159 @@ const streetView = new StreetViewController({
   },
 });
 
-// Input Manager
+// Input Manager (cleaned up across Vite HMR reloads via AbortController)
+if (window.__nsutRunAbort) {
+  window.__nsutRunAbort.abort();
+}
+const inputAbort = new AbortController();
+window.__nsutRunAbort = inputAbort;
+
 const keys = new Set();
+const toggleHeld = new Set();
 
 function isInputFocused() {
   const active = document.activeElement;
   return active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
 }
 
-let lastToggleTime = 0;
-function allowToggle(code) {
+const lastToggleByCode = new Map();
+function allowToggle(code, cooldownMs = 450) {
+  if (toggleHeld.has(code)) return false;
   const now = performance.now();
-  if (now - lastToggleTime < 180 && (code === 'KeyF' || code === 'Enter' || code === 'KeyC' || code === 'KeyV')) {
-    return false;
-  }
-  lastToggleTime = now;
+  const prev = lastToggleByCode.get(code) || 0;
+  if (now - prev < cooldownMs) return false;
+  lastToggleByCode.set(code, now);
+  toggleHeld.add(code);
   return true;
 }
 
-window.addEventListener('keydown', (e) => {
-  if (isInputFocused()) return;
-  if (e.code === 'Space') e.preventDefault();
-  keys.add(e.code);
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (isInputFocused()) return;
+    if (e.code === 'Space') e.preventDefault();
+    keys.add(e.code);
 
-  if (e.repeat) return;
+    if (e.repeat) return;
 
-  if (e.code === 'Tab') {
-    e.preventDefault();
-    toggleGpsModal();
-    return;
-  }
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      if (allowToggle('Tab', 250)) toggleGpsModal();
+      return;
+    }
 
-  if (e.code === 'Escape') {
-    closeAllModals();
-    return;
-  }
+    if (e.code === 'Escape') {
+      closeAllModals();
+      return;
+    }
 
-  if (!state.started) return;
+    if (!state.started) return;
 
-  if ((e.code === 'KeyF' || e.code === 'Enter') && allowToggle(e.code)) {
-    e.preventDefault();
-    handleEnterExitVehicle();
-  } else if (e.code === 'KeyV' && allowToggle(e.code)) {
-    toggleFullStreetView();
-  } else if (e.code === 'KeyC' && allowToggle(e.code)) {
-    cycleCameraMode();
-  } else if (e.code === 'KeyM') {
-    world3d.cycleMapType();
-    hud.showToast(`Map Layer: ${world3d.getMapTypeLabel()}`);
-    sound.playDoor();
-  } else if (e.code === 'KeyT') {
-    cycleTimeOfDay();
-  } else if (e.code === 'KeyH') {
-    handleHornOrSiren();
-  } else if (e.code === 'KeyU') {
-    const muted = sound.toggleMute();
-    document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
-  }
-});
+    if (e.code === 'KeyF' || e.code === 'Enter') {
+      e.preventDefault();
+      if (allowToggle('KeyF', 500)) handleEnterExitVehicle();
+    } else if (e.code === 'KeyV') {
+      if (allowToggle('KeyV', 350)) toggleFullStreetView();
+    } else if (e.code === 'KeyC') {
+      if (allowToggle('KeyC', 350)) cycleCameraMode();
+    } else if (e.code === 'KeyM') {
+      if (allowToggle('KeyM', 250)) {
+        world3d.cycleMapType();
+        hud.showToast(`Map Layer: ${world3d.getMapTypeLabel()}`);
+        sound.playDoor();
+      }
+    } else if (e.code === 'KeyT') {
+      if (allowToggle('KeyT', 250)) cycleTimeOfDay();
+    } else if (e.code === 'KeyH') {
+      if (allowToggle('KeyH', 220)) handleHornOrSiren();
+    } else if (e.code === 'KeyU') {
+      if (allowToggle('KeyU', 220)) {
+        const muted = sound.toggleMute();
+        document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+      }
+    }
+  },
+  { signal: inputAbort.signal }
+);
 
-document.addEventListener('click', (e) => {
-  if (e.target instanceof HTMLElement && e.target.closest('button')) {
-    setTimeout(() => document.activeElement?.blur?.(), 0);
-  }
-});
+window.addEventListener(
+  'keyup',
+  (e) => {
+    keys.delete(e.code);
+    toggleHeld.delete(e.code);
+    if (e.code === 'Enter') toggleHeld.delete('KeyF');
+  },
+  { signal: inputAbort.signal }
+);
 
-window.addEventListener('keyup', (e) => {
-  keys.delete(e.code);
-});
+window.addEventListener(
+  'blur',
+  () => {
+    keys.clear();
+    toggleHeld.clear();
+  },
+  { signal: inputAbort.signal }
+);
+
+document.getElementById('hud-action-prompt')?.addEventListener(
+  'click',
+  () => {
+    if (state.started && !state.paused && allowToggle('KeyF', 400)) {
+      handleEnterExitVehicle();
+    }
+  },
+  { signal: inputAbort.signal }
+);
+
+document.addEventListener(
+  'click',
+  (e) => {
+    if (e.target instanceof HTMLElement && e.target.closest('button')) {
+      setTimeout(() => document.activeElement?.blur?.(), 0);
+    }
+  },
+  { signal: inputAbort.signal }
+);
 
 // Mouse Drag Camera Orbit & Wheel Zoom on 3D Canvas
-canvas.addEventListener('mousedown', (e) => {
-  if (!state.started || state.paused) return;
-  if (e.button === 0 || e.button === 2) {
-    cameraCtrl.dragging = true;
+canvas.addEventListener(
+  'mousedown',
+  (e) => {
+    if (!state.started || state.paused) return;
+    if (e.button === 0 || e.button === 2) {
+      cameraCtrl.dragging = true;
+      cameraCtrl.lastMouseX = e.clientX;
+      cameraCtrl.lastMouseY = e.clientY;
+    }
+  },
+  { signal: inputAbort.signal }
+);
+
+window.addEventListener(
+  'mousemove',
+  (e) => {
+    if (!cameraCtrl.dragging) return;
+    const dx = e.clientX - cameraCtrl.lastMouseX;
+    const dy = e.clientY - cameraCtrl.lastMouseY;
     cameraCtrl.lastMouseX = e.clientX;
     cameraCtrl.lastMouseY = e.clientY;
-  }
-});
 
-window.addEventListener('mousemove', (e) => {
-  if (!cameraCtrl.dragging) return;
-  const dx = e.clientX - cameraCtrl.lastMouseX;
-  const dy = e.clientY - cameraCtrl.lastMouseY;
-  cameraCtrl.lastMouseX = e.clientX;
-  cameraCtrl.lastMouseY = e.clientY;
+    cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw + dx * 0.006);
+    cameraCtrl.pitchOffset = clamp(cameraCtrl.pitchOffset + dy * 0.04, -2.2, 8.0);
+    cameraCtrl.manualOrbitTimer = 2.5;
+  },
+  { signal: inputAbort.signal }
+);
 
-  cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw + dx * 0.006);
-  cameraCtrl.pitchOffset = clamp(cameraCtrl.pitchOffset + dy * 0.04, -2.2, 8.0);
-  cameraCtrl.manualOrbitTimer = 2.5;
-});
+window.addEventListener(
+  'mouseup',
+  () => {
+    cameraCtrl.dragging = false;
+  },
+  { signal: inputAbort.signal }
+);
 
-window.addEventListener('mouseup', () => {
-  cameraCtrl.dragging = false;
-});
-
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal: inputAbort.signal });
 
 canvas.addEventListener(
   'wheel',
@@ -217,7 +274,7 @@ canvas.addEventListener(
     if (!state.started || state.paused) return;
     cameraCtrl.zoomOffset = clamp(cameraCtrl.zoomOffset + e.deltaY * 0.012, -3.5, 18);
   },
-  { passive: true }
+  { passive: true, signal: inputAbort.signal }
 );
 
 // Touch Controls
@@ -750,7 +807,6 @@ function update3DCamera(dt, nowMs) {
 let lastTs = performance.now();
 
 function frame(now) {
-  requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastTs) / 1000);
   lastTs = now;
 
@@ -971,4 +1027,11 @@ function frame(now) {
   });
 }
 
-requestAnimationFrame(frame);
+if (window.__nsutRunRaf) {
+  cancelAnimationFrame(window.__nsutRunRaf);
+}
+function loop(now) {
+  frame(now);
+  window.__nsutRunRaf = requestAnimationFrame(loop);
+}
+window.__nsutRunRaf = requestAnimationFrame(loop);
