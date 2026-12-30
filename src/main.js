@@ -13,12 +13,11 @@ import {
   metersToLatLng,
   normalizeAngle,
 } from './map/geoMath.js';
-import { GoogleTileRenderer } from './map/googleTileRenderer.js';
+import { World3DEngine } from './render3d/world3d.js';
 import { StreetViewController } from './map/streetViewController.js';
 import { SoundEngine } from './audio/soundEngine.js';
 import {
   createVehicle,
-  renderVehicle,
   resolveBuildingCollisions,
   stepVehiclePhysics,
 } from './game/vehicles.js';
@@ -27,18 +26,20 @@ import { MissionManager, WantedSystem } from './game/missions.js';
 import { HudManager } from './game/hud.js';
 
 const canvas = document.getElementById('game-canvas');
-const ctx = canvas.getContext('2d');
 
 const sound = new SoundEngine();
-const tileRenderer = new GoogleTileRenderer();
-tileRenderer.preloadCoreCampus();
-
+const world3d = new World3DEngine(canvas);
 const entities = new WorldEntities(sound);
 const wantedSystem = new WantedSystem();
 const missionManager = new MissionManager();
 const hud = new HudManager();
 
-// Game State
+const CAMERA_MODES = [
+  { id: 'chase', label: 'CAM: CHASE 3D', distWalk: 7.5, heightWalk: 3.4, distDrive: 13.5, heightDrive: 5.6, lookUp: 1.5 },
+  { id: 'low', label: 'CAM: ACTION LOW', distWalk: 5.2, heightWalk: 2.3, distDrive: 9.2, heightDrive: 3.6, lookUp: 1.3 },
+  { id: 'sky', label: 'CAM: TACTICAL HIGH', distWalk: 18, heightWalk: 16, distDrive: 28, heightDrive: 24, lookUp: 0.8 },
+];
+
 const state = {
   started: false,
   paused: false,
@@ -47,7 +48,8 @@ const state = {
   bestTrackLap: localStorage.getItem('nsut_run_best_lap')
     ? Number(localStorage.getItem('nsut_run_best_lap'))
     : null,
-  timeOfDay: 'afternoon', // afternoon | sunset | night
+  timeOfDay: 'afternoon',
+  camModeIdx: 0,
   bustedTimer: 0,
   driftCombo: 0,
   driftCashTimer: 0,
@@ -61,19 +63,33 @@ const mainGate = LANDMARKS.find((l) => l.id === 'main_gate') || LANDMARKS[0];
 const player = {
   x: mainGate.x,
   y: mainGate.y,
+  z: 0,
+  vz: 0,
   vx: 0,
   vy: 0,
-  angle: 0.25,
+  angle: 0.22,
   hp: 100,
   stamina: 100,
   vehicle: null,
   punchTimer: 0,
 };
 
-const camera = {
-  x: mainGate.x + 65,
-  y: mainGate.y - 25,
-  pxPerMeter: 3.1,
+const cameraCtrl = {
+  yaw: 0.22,
+  pitchOffset: 0,
+  zoomOffset: 0,
+  dragging: false,
+  lastMouseX: 0,
+  lastMouseY: 0,
+  manualOrbitTimer: 0,
+  focusX: mainGate.x,
+  focusZ: mainGate.y,
+  camX: mainGate.x - 12,
+  camY: 8,
+  camZ: mainGate.y - 4,
+  lookX: mainGate.x,
+  lookY: 1.5,
+  lookZ: mainGate.y,
   shake: 0,
 };
 
@@ -128,10 +144,12 @@ window.addEventListener('keydown', (e) => {
     handleEnterExitVehicle();
   } else if (e.code === 'KeyV') {
     toggleFullStreetView();
+  } else if (e.code === 'KeyC') {
+    cycleCameraMode();
   } else if (e.code === 'KeyM') {
-    const next = tileRenderer.cycleMapType();
-    hud.showToast(`Map Layer: ${tileRenderer.getMapTypeLabel()}`);
-    if (next) sound.playDoor();
+    world3d.cycleMapType();
+    hud.showToast(`Map Layer: ${world3d.getMapTypeLabel()}`);
+    sound.playDoor();
   } else if (e.code === 'KeyT') {
     cycleTimeOfDay();
   } else if (e.code === 'KeyH') {
@@ -145,6 +163,43 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
+
+// Mouse Drag Camera Orbit & Wheel Zoom on 3D Canvas
+canvas.addEventListener('mousedown', (e) => {
+  if (!state.started || state.paused) return;
+  if (e.button === 0 || e.button === 2) {
+    cameraCtrl.dragging = true;
+    cameraCtrl.lastMouseX = e.clientX;
+    cameraCtrl.lastMouseY = e.clientY;
+  }
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!cameraCtrl.dragging) return;
+  const dx = e.clientX - cameraCtrl.lastMouseX;
+  const dy = e.clientY - cameraCtrl.lastMouseY;
+  cameraCtrl.lastMouseX = e.clientX;
+  cameraCtrl.lastMouseY = e.clientY;
+
+  cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw + dx * 0.006);
+  cameraCtrl.pitchOffset = clamp(cameraCtrl.pitchOffset + dy * 0.04, -2.2, 8.0);
+  cameraCtrl.manualOrbitTimer = 2.5;
+});
+
+window.addEventListener('mouseup', () => {
+  cameraCtrl.dragging = false;
+});
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!state.started || state.paused) return;
+    cameraCtrl.zoomOffset = clamp(cameraCtrl.zoomOffset + e.deltaY * 0.012, -3.5, 18);
+  },
+  { passive: true }
+);
 
 // Touch Controls
 document.querySelectorAll('.touch-btn').forEach((btn) => {
@@ -165,16 +220,8 @@ document.querySelectorAll('.touch-btn').forEach((btn) => {
   btn.addEventListener('mouseup', up);
 });
 
-function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.floor(window.innerWidth * dpr);
-  canvas.height = Math.floor(window.innerHeight * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
+window.addEventListener('resize', () => world3d.resize());
 
-// Helper: Cash & Persistence
 function addCash(amount) {
   state.cash = Math.max(0, state.cash + amount);
   localStorage.setItem('nsut_run_cash', String(state.cash));
@@ -196,31 +243,33 @@ document.getElementById('btn-start-game').addEventListener('click', () => {
 
 function startGame() {
   entities.spawnInitialWorld();
-  const spawnX = mainGate.x + 6;
-  const spawnY = mainGate.y + 1;
 
-  const starter = createVehicle(state.starterRide, spawnX, spawnY, 0.22, {
-    driver: 'player',
+  // Spawn starter ride right inside Main Gate plaza, and start Main Character ON FOOT beside it!
+  const carPos = { x: mainGate.x + 8, y: mainGate.y + 1.5 };
+  const starter = createVehicle(state.starterRide, carPos.x, carPos.y, 0.22, {
+    driver: null,
   });
   entities.vehicles.unshift(starter);
 
-  player.vehicle = starter;
-  player.x = starter.x;
-  player.y = starter.y;
-  player.angle = starter.angle;
+  player.vehicle = null;
+  player.x = mainGate.x + 3.2;
+  player.y = mainGate.y + 3.2;
+  player.z = 0;
+  player.vz = 0;
+  player.angle = 0.22;
   player.hp = 100;
 
-  camera.x = player.x;
-  camera.y = player.y;
+  cameraCtrl.yaw = 0.22;
+  cameraCtrl.focusX = player.x;
+  cameraCtrl.focusZ = player.y;
 
   state.started = true;
   document.getElementById('start-overlay').classList.add('hidden');
   streetView.syncFromPlayer(player.x, player.y, player.angle, true);
-  hud.showToast(`Welcome to NSUT Dwarka! Drive to any yellow [M] ring for a mission.`);
+  hud.showToast(`Walk with WASD, Space to Jump, or press [F] to drive your ${starter.spec.name}!`);
 }
 
-// Vehicle Enter / Exit / Hijack
-function findNearestVehicle(maxDist = 5.5) {
+function findNearestVehicle(maxDist = 5.8) {
   let best = null;
   let bestD = maxDist;
   for (const v of entities.vehicles) {
@@ -240,23 +289,27 @@ function handleEnterExitVehicle() {
     const v = player.vehicle;
     const speed = Math.hypot(v.vx, v.vy);
     if (speed > 26) {
-      hud.showToast('Too fast to bail out — slow down first!');
+      hud.showToast('Slow down before hopping out!');
       return;
     }
-    // Exit vehicle onto left side
     const sideAngle = v.angle - Math.PI / 2;
-    player.x = v.x + Math.cos(sideAngle) * (v.spec.width * 0.9 + 0.9);
-    player.y = v.y + Math.sin(sideAngle) * (v.spec.width * 0.9 + 0.9);
-    player.vx = v.vx * 0.3;
-    player.vy = v.vy * 0.3;
+    player.x = v.x + Math.cos(sideAngle) * (v.spec.width * 0.9 + 1.1);
+    player.y = v.y + Math.sin(sideAngle) * (v.spec.width * 0.9 + 1.1);
+    player.z = 0;
+    player.vz = 0;
+    player.vx = v.vx * 0.25;
+    player.vy = v.vy * 0.25;
     player.angle = v.angle;
     v.driver = null;
     player.vehicle = null;
     sound.stopSiren();
     sound.playDoor();
   } else {
-    const target = findNearestVehicle(5.8);
-    if (!target) return;
+    const target = findNearestVehicle(6.2);
+    if (!target) {
+      hud.showToast('Walk closer to a car, bike, auto, or golf cart to drive it [F]');
+      return;
+    }
     if (target.driver === 'npc' || target.driver === 'security') {
       target.vx *= 0.2;
       target.vy *= 0.2;
@@ -272,7 +325,9 @@ function handleEnterExitVehicle() {
     player.vehicle = target;
     player.x = target.x;
     player.y = target.y;
+    player.z = 0;
     player.angle = target.angle;
+    cameraCtrl.yaw = target.angle;
     sound.playDoor();
     hud.showToast(`${target.spec.name} • [${target.spec.category}]`);
   }
@@ -280,7 +335,11 @@ function handleEnterExitVehicle() {
 
 function handleHornOrSiren() {
   sound.unlock();
-  if (!player.vehicle) return;
+  if (!player.vehicle) {
+    player.punchTimer = 0.45;
+    entities.scatterNear(player.x, player.y, 12);
+    return;
+  }
   if (player.vehicle.type === 'security_suv') {
     const on = sound.toggleSiren();
     player.vehicle.sirenOn = on;
@@ -294,14 +353,24 @@ function handleHornOrSiren() {
 function cycleTimeOfDay() {
   const order = ['afternoon', 'sunset', 'night'];
   state.timeOfDay = order[(order.indexOf(state.timeOfDay) + 1) % order.length];
+  world3d.setTimeOfDay(state.timeOfDay);
   hud.showToast(`Time of Day: ${state.timeOfDay.toUpperCase()}`);
+}
+
+function cycleCameraMode() {
+  state.camModeIdx = (state.camModeIdx + 1) % CAMERA_MODES.length;
+  const mode = CAMERA_MODES[state.camModeIdx];
+  const el = document.getElementById('hud-cam-mode');
+  if (el) el.textContent = mode.label;
+  hud.showToast(`3D Camera: ${mode.label.replace('CAM: ', '')}`);
 }
 
 // Toolbar & Modals
 document.getElementById('btn-map-layer').addEventListener('click', () => {
-  tileRenderer.cycleMapType();
-  hud.showToast(`Map Layer: ${tileRenderer.getMapTypeLabel()}`);
+  world3d.cycleMapType();
+  hud.showToast(`Map Layer: ${world3d.getMapTypeLabel()}`);
 });
+document.getElementById('btn-camera-mode').addEventListener('click', cycleCameraMode);
 document.getElementById('btn-tod').addEventListener('click', cycleTimeOfDay);
 document.getElementById('btn-mute').addEventListener('click', () => {
   const muted = sound.toggleMute();
@@ -359,13 +428,13 @@ document.getElementById('chk-sv-snap').addEventListener('change', (e) => {
   streetView.syncFromPlayer(player.x, player.y, player.angle, true);
 });
 
-// Settings Modal Wiring
+// Settings Modal
 const inputKey = document.getElementById('input-gmaps-key');
 const keyStatusMsg = document.getElementById('key-status-msg');
 inputKey.value = streetView.getApiKey();
 keyStatusMsg.textContent = streetView.getApiKey()
   ? 'Google Maps API key active — official StreetViewPanorama SDK enabled.'
-  : 'Zero-key mode active (Google Satellite tiles + Embed Street View).';
+  : 'Zero-key mode active (Google Satellite 3D tiles + Embed Street View).';
 
 document.getElementById('btn-settings').addEventListener('click', () => {
   settingsModal.hidden = false;
@@ -390,31 +459,34 @@ document.getElementById('btn-clear-key').addEventListener('click', () => {
   streetView.syncFromPlayer(player.x, player.y, player.angle, true);
 });
 document.getElementById('chk-road-guides').addEventListener('change', (e) => {
-  tileRenderer.showRoadGuides = e.target.checked;
+  world3d.setRoadGuides(e.target.checked);
 });
 document.getElementById('chk-buildings-25d').addEventListener('change', (e) => {
-  tileRenderer.showBuildingOutlines = e.target.checked;
+  world3d.setBuildingsVisible(e.target.checked);
 });
 document.getElementById('chk-rotate-radar').addEventListener('change', (e) => {
   hud.rotateRadar = e.target.checked;
 });
 
-// Populate Campus GPS Landmarks & Street View Anchors
+// Populate Landmarks & Street View Anchors
 hud.populateLandmarkSelectors(
   (landmarkId) => {
     const lm = LANDMARKS.find((l) => l.id === landmarkId);
     if (!lm) return;
+    const rad = ((lm.headingDeg - 90) * Math.PI) / 180;
     if (player.vehicle) {
       player.vehicle.x = lm.x;
       player.vehicle.y = lm.y;
       player.vehicle.vx = 0;
       player.vehicle.vy = 0;
-      player.vehicle.angle = ((lm.headingDeg - 90) * Math.PI) / 180;
+      player.vehicle.angle = rad;
     }
     player.x = lm.x;
     player.y = lm.y;
-    camera.x = lm.x;
-    camera.y = lm.y;
+    player.angle = rad;
+    cameraCtrl.yaw = rad;
+    cameraCtrl.focusX = lm.x;
+    cameraCtrl.focusZ = lm.y;
     toggleGpsModal(false);
     streetView.syncFromPlayer(player.x, player.y, player.angle, true);
     hud.showToast(`Fast-traveled to ${lm.name}`);
@@ -443,7 +515,7 @@ function updateRunningTrackLap(dt) {
   const zone = getZoneAt(player.x, player.y);
   if (zone && zone.id === 'running_track') {
     if (!state.trackLapActive) {
-      if (distanceMeters(player.x, player.y, trackStartFinish.x, trackStartFinish.y) < 15) {
+      if (distanceMeters(player.x, player.y, trackStartFinish.x, trackStartFinish.y) < 16) {
         state.trackLapActive = true;
         state.trackLapTime = 0;
         state.trackHalfVisited = false;
@@ -456,7 +528,7 @@ function updateRunningTrackLap(dt) {
       if (
         state.trackHalfVisited &&
         state.trackLapTime > 6 &&
-        distanceMeters(player.x, player.y, trackStartFinish.x, trackStartFinish.y) < 14
+        distanceMeters(player.x, player.y, trackStartFinish.x, trackStartFinish.y) < 15
       ) {
         const lap = state.trackLapTime;
         const isRecord = !state.bestTrackLap || lap < state.bestTrackLap;
@@ -496,43 +568,61 @@ function finishBustedReset() {
     player.vehicle.driver = null;
     player.vehicle = null;
   }
-  const freshRide = createVehicle('city_sedan', mainGate.x + 6, mainGate.y + 2, 0.22, {
-    driver: 'player',
-  });
-  entities.vehicles.push(freshRide);
-  player.vehicle = freshRide;
-  player.x = freshRide.x;
-  player.y = freshRide.y;
+  player.x = mainGate.x + 3.2;
+  player.y = mainGate.y + 3.2;
+  player.z = 0;
+  player.vz = 0;
   player.hp = 100;
+  cameraCtrl.yaw = 0.22;
   streetView.syncFromPlayer(player.x, player.y, player.angle, true);
 }
 
-// Step On-Foot Player
+// 3D Camera-Relative Main Character Walking & Jumping Controls
 function stepOnFoot(dt) {
-  let mx = 0;
-  let my = 0;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) my -= 1;
-  if (keys.has('KeyS') || keys.has('ArrowDown')) my += 1;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+  if (keys.has('KeyQ')) {
+    cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw - 2.1 * dt);
+    cameraCtrl.manualOrbitTimer = 2.0;
+  }
+  if (keys.has('KeyE')) {
+    cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw + 2.1 * dt);
+    cameraCtrl.manualOrbitTimer = 2.0;
+  }
+
+  const moveFwd =
+    (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+    (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const moveRight =
+    (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+    (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
 
   const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const moving = mx !== 0 || my !== 0;
+  const moving = moveFwd !== 0 || moveRight !== 0;
 
   if (moving && sprinting && player.stamina > 0) {
-    player.stamina = Math.max(0, player.stamina - 24 * dt);
+    player.stamina = Math.max(0, player.stamina - 22 * dt);
   } else {
     player.stamina = Math.min(100, player.stamina + 18 * dt);
   }
 
-  const speed = moving ? (sprinting && player.stamina > 2 ? 9.5 : 5.4) : 0;
+  // Camera forward and right vectors in ground XZ plane
+  const fwdX = Math.cos(cameraCtrl.yaw);
+  const fwdY = Math.sin(cameraCtrl.yaw);
+  const rightX = -fwdY;
+  const rightY = fwdX;
+
+  const worldDirX = fwdX * moveFwd + rightX * moveRight;
+  const worldDirY = fwdY * moveFwd + rightY * moveRight;
+
+  const speed = moving ? (sprinting && player.stamina > 2 ? 10.2 : 5.4) : 0;
   if (moving) {
-    const len = Math.hypot(mx, my);
-    mx /= len;
-    my /= len;
-    player.vx = mx * speed;
-    player.vy = my * speed;
-    player.angle = Math.atan2(my, mx);
+    const len = Math.hypot(worldDirX, worldDirY) || 1;
+    const nx = worldDirX / len;
+    const ny = worldDirY / len;
+    player.vx = nx * speed;
+    player.vy = ny * speed;
+    const targetAng = Math.atan2(ny, nx);
+    const diff = normalizeAngle(targetAng - player.angle);
+    player.angle = normalizeAngle(player.angle + diff * Math.min(1, 14 * dt));
   } else {
     player.vx *= Math.exp(-14 * dt);
     player.vy *= Math.exp(-14 * dt);
@@ -541,15 +631,100 @@ function stepOnFoot(dt) {
   player.x += player.vx * dt;
   player.y += player.vy * dt;
 
+  // Jump physics (Space on foot)
+  if (keys.has('Space') && player.z <= 0.01) {
+    player.vz = 7.4;
+    player.z = 0.02;
+  }
+  if (player.z > 0 || player.vz > 0) {
+    player.z += player.vz * dt;
+    player.vz -= 21 * dt;
+    if (player.z <= 0) {
+      player.z = 0;
+      player.vz = 0;
+    }
+  }
+
   player.x = clamp(player.x, WORLD_BOUNDS_METERS.minX + 4, WORLD_BOUNDS_METERS.maxX - 4);
   player.y = clamp(player.y, WORLD_BOUNDS_METERS.minY + 4, WORLD_BOUNDS_METERS.maxY - 4);
   resolveBuildingCollisions(player);
 
-  if (keys.has('Space') && player.punchTimer <= 0) {
-    player.punchTimer = 0.45;
-    entities.scatterNear(player.x, player.y, 8);
-  }
   if (player.punchTimer > 0) player.punchTimer -= dt;
+}
+
+// Update 3D Camera Position (smooth GTA V chase / orbit)
+function update3DCamera(dt, nowMs) {
+  if (!state.started) {
+    // Scenic 3D orbital flyover around Central Fountain & Admin Block over real Google Satellite map
+    const t = nowMs * 0.00022;
+    const fountain = LANDMARKS.find((l) => l.id === 'central_fountain') || LANDMARKS[0];
+    cameraCtrl.focusX = fountain.x;
+    cameraCtrl.focusZ = fountain.y;
+    cameraCtrl.camX = fountain.x + Math.cos(t) * 85;
+    cameraCtrl.camZ = fountain.y + Math.sin(t) * 85;
+    cameraCtrl.camY = 38;
+    cameraCtrl.lookX = fountain.x;
+    cameraCtrl.lookY = 6;
+    cameraCtrl.lookZ = fountain.y;
+    return;
+  }
+
+  if (cameraCtrl.manualOrbitTimer > 0) {
+    cameraCtrl.manualOrbitTimer -= dt;
+  }
+
+  const mode = CAMERA_MODES[state.camModeIdx];
+  const inVeh = Boolean(player.vehicle);
+
+  // Q/E orbit while driving too
+  if (inVeh) {
+    if (keys.has('KeyQ')) {
+      cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw - 2.1 * dt);
+      cameraCtrl.manualOrbitTimer = 2.0;
+    }
+    if (keys.has('KeyE')) {
+      cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw + 2.1 * dt);
+      cameraCtrl.manualOrbitTimer = 2.0;
+    }
+    if (cameraCtrl.manualOrbitTimer <= 0 && !cameraCtrl.dragging) {
+      const spd = Math.hypot(player.vehicle.vx, player.vehicle.vy);
+      const followRate = spd > 3 ? 4.5 : 1.5;
+      const diff = normalizeAngle(player.angle - cameraCtrl.yaw);
+      cameraCtrl.yaw = normalizeAngle(cameraCtrl.yaw + diff * Math.min(1, followRate * dt));
+    }
+  }
+
+  const speed = inVeh
+    ? Math.hypot(player.vehicle.vx, player.vehicle.vy)
+    : Math.hypot(player.vx, player.vy);
+
+  const distBase = inVeh ? mode.distDrive + clamp(speed * 0.14, 0, 5.5) : mode.distWalk;
+  const heightBase = inVeh ? mode.heightDrive + clamp(speed * 0.06, 0, 2.5) : mode.heightWalk;
+
+  const dist = Math.max(3.8, distBase + cameraCtrl.zoomOffset);
+  const height = Math.max(1.8, heightBase + cameraCtrl.pitchOffset);
+
+  const targetFocusX = player.x + (inVeh ? player.vehicle.vx * 0.14 : 0);
+  const targetFocusZ = player.y + (inVeh ? player.vehicle.vy * 0.14 : 0);
+
+  cameraCtrl.focusX += (targetFocusX - cameraCtrl.focusX) * Math.min(1, 12 * dt);
+  cameraCtrl.focusZ += (targetFocusZ - cameraCtrl.focusZ) * Math.min(1, 12 * dt);
+
+  const desiredCamX = cameraCtrl.focusX - Math.cos(cameraCtrl.yaw) * dist;
+  const desiredCamZ = cameraCtrl.focusZ - Math.sin(cameraCtrl.yaw) * dist;
+  const desiredCamY = (player.vehicle ? player.vehicle.z : player.z) + height;
+
+  cameraCtrl.camX += (desiredCamX - cameraCtrl.camX) * Math.min(1, 14 * dt);
+  cameraCtrl.camZ += (desiredCamZ - cameraCtrl.camZ) * Math.min(1, 14 * dt);
+  cameraCtrl.camY += (desiredCamY - cameraCtrl.camY) * Math.min(1, 10 * dt);
+
+  const shakeX = cameraCtrl.shake > 0 ? (Math.random() - 0.5) * cameraCtrl.shake * 0.15 : 0;
+  const shakeY = cameraCtrl.shake > 0 ? (Math.random() - 0.5) * cameraCtrl.shake * 0.15 : 0;
+  if (cameraCtrl.shake > 0) cameraCtrl.shake = Math.max(0, cameraCtrl.shake - 20 * dt);
+
+  cameraCtrl.lookX = cameraCtrl.focusX + shakeX;
+  cameraCtrl.lookY = (player.vehicle ? player.vehicle.z : player.z) + mode.lookUp + shakeY;
+  cameraCtrl.lookZ = cameraCtrl.focusZ;
 }
 
 // Main Loop
@@ -560,26 +735,37 @@ function frame(now) {
   const dt = Math.min(0.05, (now - lastTs) / 1000);
   lastTs = now;
 
-  // Title Screen Scenic Orbit over real NSUT Google Satellite Map
   if (!state.started) {
-    const t = now * 0.00018;
-    const fountain = LANDMARKS.find((l) => l.id === 'central_fountain') || LANDMARKS[0];
-    camera.x = fountain.x + Math.cos(t) * 145;
-    camera.y = fountain.y + Math.sin(t * 0.85) * 95;
-    camera.pxPerMeter = 2.65;
-    renderScene(now);
+    update3DCamera(dt, now);
+    world3d.syncAndRender({
+      dt,
+      nowMs: now,
+      player,
+      entities,
+      missionManager,
+      gpsTarget: null,
+      cameraState: cameraCtrl,
+    });
     return;
   }
 
   if (state.bustedTimer > 0) {
     state.bustedTimer -= dt;
     if (state.bustedTimer <= 0) finishBustedReset();
-    renderScene(now);
+    update3DCamera(dt, now);
+    world3d.syncAndRender({
+      dt,
+      nowMs: now,
+      player,
+      entities,
+      missionManager,
+      gpsTarget: hud.gpsTarget,
+      cameraState: cameraCtrl,
+    });
     return;
   }
 
   if (!state.paused) {
-    // 1. Player Control
     let surface = getSurfaceAt(player.x, player.y);
 
     if (player.vehicle) {
@@ -610,12 +796,12 @@ function frame(now) {
               -cos * 4 + (Math.random() - 0.5) * 2,
               -sin * 4 + (Math.random() - 0.5) * 2,
               isNitro ? 'rgba(56, 189, 248, 0.75)' : 'rgba(100, 116, 139, 0.55)',
-              isNitro ? 0.55 : 0.75,
+              isNitro ? 0.45 : 0.65,
               isNitro ? 0.25 : 0.55
             );
           },
           onRampLaunch: () => {
-            hud.showStuntBanner('MOKSHA AIR LAUNCH!');
+            hud.showStuntBanner('MOKSHA 3D AIR LAUNCH!');
             sound.playPickup('cash');
           },
           onJumpLand: (_veh, dist) => {
@@ -626,8 +812,8 @@ function frame(now) {
           },
           onCollide: (veh, impact) => {
             sound.playImpact(clamp(impact / 28, 0.25, 1));
-            camera.shake = Math.min(10, impact * 0.45);
-            veh.hp = Math.max(0, veh.hp - impact * 1.1);
+            cameraCtrl.shake = Math.min(8, impact * 0.4);
+            veh.hp = Math.max(0, veh.hp - impact * 1.0);
             if (veh.hp <= 0) {
               triggerBusted('VEHICLE WRECKED', 'Tow truck dispatched to Central Workshop • -₹250');
             }
@@ -639,7 +825,6 @@ function frame(now) {
       player.y = v.y;
       player.angle = v.angle;
 
-      // Drift Scoring
       if (v.drifting) {
         const pts = dt * 190 * v.driftAmount;
         state.driftCombo += pts;
@@ -658,10 +843,9 @@ function frame(now) {
         }
       }
 
-      // Speeding past Security / Main Gate raises heat if going > 95 km/h on campus roads
       const kmh = Math.hypot(v.vx, v.vy) * 3.6;
-      if (kmh > 105 && Math.random() < 0.008) {
-        const res = wantedSystem.addHeat(0.45, 'Overspeeding on NSUT Campus');
+      if (kmh > 118 && Math.random() < 0.004) {
+        const res = wantedSystem.addHeat(0.35, 'Overspeeding on NSUT Campus');
         if (res.gainedStar) hud.showToast(`★ Wanted Level ${res.stars}: Campus Overspeeding!`);
       }
 
@@ -678,26 +862,24 @@ function frame(now) {
       sound.updateVehicleAudio({ inVehicle: false });
     }
 
-    // Clear GPS target upon arrival
     if (hud.gpsTarget && distanceMeters(player.x, player.y, hud.gpsTarget.x, hud.gpsTarget.y) < 12) {
       hud.showToast(`Arrived at ${hud.gpsTarget.name}`);
       hud.setGpsTarget(null);
     }
 
-    // 2. Entities & Security AI
     entities.update(dt, player, wantedSystem, {
       onCash: (amt) => addCash(amt),
       onToast: (msg) => hud.showToast(msg),
       onPlayerImpact: (impact, other) => {
-        camera.shake = Math.min(9, impact * 0.4);
+        cameraCtrl.shake = Math.min(8, impact * 0.35);
         if (player.vehicle) {
-          player.vehicle.hp = Math.max(0, player.vehicle.hp - impact * 0.85);
+          player.vehicle.hp = Math.max(0, player.vehicle.hp - impact * 0.8);
           if (player.vehicle.hp <= 0) {
             triggerBusted('VEHICLE WRECKED', 'Tow truck dispatched • -₹250');
           }
         }
         if (other?.isSecurity) {
-          const res = wantedSystem.addHeat(0.95, 'Rammed Security Gypsy');
+          const res = wantedSystem.addHeat(0.9, 'Rammed Security Gypsy');
           if (res.gainedStar) hud.showToast(`★ Wanted Level ${res.stars}: NSUT Security Alert!`);
         }
       },
@@ -709,7 +891,6 @@ function frame(now) {
       },
     });
 
-    // 3. Wanted & Missions & Track Lap
     wantedSystem.update(dt, player, entities, {
       onEscaped: () => hud.showToast('Security Alert Cleared — Stay Low!'),
     });
@@ -736,124 +917,38 @@ function frame(now) {
 
     updateRunningTrackLap(dt);
 
-    // 4. Camera Follow with Speed Zoom & Velocity Lookahead
-    const speed = player.vehicle ? Math.hypot(player.vehicle.vx, player.vehicle.vy) : Math.hypot(player.vx, player.vy);
-    const targetZoom = player.vehicle
-      ? clamp(4.6 - (speed / 42) * 2.1, 2.35, 4.6)
-      : 6.2;
-
-    camera.pxPerMeter += (targetZoom - camera.pxPerMeter) * Math.min(1, 3.5 * dt);
-    const leadX = player.x + (player.vehicle ? player.vehicle.vx * 0.48 : player.vx * 0.3);
-    const leadY = player.y + (player.vehicle ? player.vehicle.vy * 0.48 : player.vy * 0.3);
-    camera.x += (leadX - camera.x) * Math.min(1, 7.5 * dt);
-    camera.y += (leadY - camera.y) * Math.min(1, 7.5 * dt);
-    if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - 22 * dt);
-
-    // 5. Sync Google Street View & Coords Readout
-    streetView.syncFromPlayer(player.x, player.y, player.angle, false);
+    // Sync Street View to player's position + camera/character heading
+    streetView.syncFromPlayer(player.x, player.y, cameraCtrl.yaw, false);
     const ll = metersToLatLng(player.x, player.y);
     const coordsEl = document.getElementById('hud-coords');
     if (coordsEl) {
       coordsEl.textContent = `${ll.lat.toFixed(5)}° N, ${ll.lng.toFixed(5)}° E`;
     }
 
-    // 6. Update HUD & Radar
     hud.update(dt, {
       player,
       cash: state.cash,
       wantedSystem,
       missionManager,
       surfaceLabel: surface.label,
-      mapTypeLabel: tileRenderer.getMapTypeLabel(),
+      mapTypeLabel: world3d.getMapTypeLabel(),
       timeOfDay: state.timeOfDay,
-      nearbyVehicle: player.vehicle ? null : findNearestVehicle(5.8),
+      nearbyVehicle: player.vehicle ? null : findNearestVehicle(6.2),
       trackLapTime: state.trackLapActive ? state.trackLapTime : null,
       bestTrackLap: state.bestTrackLap,
     });
   }
 
-  renderScene(now);
-}
-
-function renderScene(nowMs) {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-
-  const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake * 0.35 : 0;
-  const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake * 0.35 : 0;
-  const renderCam = {
-    x: camera.x + shakeX,
-    y: camera.y + shakeY,
-    pxPerMeter: camera.pxPerMeter,
-  };
-
-  // 1. Real Google Map Satellite / Hybrid / Street Background
-  tileRenderer.renderBackground(ctx, w, h, renderCam);
-
-  // 2. World Space Entities
-  ctx.save();
-  ctx.translate(w / 2, h / 2);
-  ctx.scale(renderCam.pxPerMeter, renderCam.pxPerMeter);
-  ctx.translate(-renderCam.x, -renderCam.y);
-
-  // GPS line in world
-  const target = missionManager.getActiveTarget() || hud.gpsTarget;
-  if (target && state.started) {
-    ctx.save();
-    ctx.strokeStyle = missionManager.active ? 'rgba(250, 204, 21, 0.55)' : 'rgba(34, 211, 238, 0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.moveTo(player.x, player.y);
-    ctx.lineTo(target.x, target.y);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  entities.renderSkidsAndPickups(ctx, nowMs);
-  missionManager.renderWorldMarkers(ctx, nowMs);
-
-  // Vehicles
-  for (const v of entities.vehicles) {
-    if (Math.abs(v.x - renderCam.x) > w / renderCam.pxPerMeter + 30) continue;
-    if (Math.abs(v.y - renderCam.y) > h / renderCam.pxPerMeter + 30) continue;
-    renderVehicle(ctx, v, state.timeOfDay, nowMs);
-  }
-
-  // On-foot player
-  if (state.started && !player.vehicle) {
-    ctx.save();
-    ctx.translate(player.x, player.y);
-    ctx.rotate(player.angle);
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.beginPath();
-    ctx.arc(0.25, 0.3, 0.62, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.42, 0.62, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#111827';
-    ctx.beginPath();
-    ctx.arc(0.12, 0, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  entities.renderPedsAndParticles(ctx);
-  ctx.restore();
-
-  // 3. 2.5D Extruded Campus Buildings on top for true GTA parallax depth
-  tileRenderer.renderBuildings25D(ctx, w, h, renderCam, state.timeOfDay);
-
-  // 4. Time-of-Day atmosphere overlay
-  if (state.timeOfDay === 'sunset') {
-    ctx.fillStyle = 'rgba(234, 88, 12, 0.14)';
-    ctx.fillRect(0, 0, w, h);
-  } else if (state.timeOfDay === 'night') {
-    ctx.fillStyle = 'rgba(8, 14, 34, 0.42)';
-    ctx.fillRect(0, 0, w, h);
-  }
+  update3DCamera(dt, now);
+  world3d.syncAndRender({
+    dt,
+    nowMs: now,
+    player,
+    entities,
+    missionManager,
+    gpsTarget: hud.gpsTarget,
+    cameraState: cameraCtrl,
+  });
 }
 
 requestAnimationFrame(frame);

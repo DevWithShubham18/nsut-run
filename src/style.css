@@ -416,14 +416,15 @@ body,
   left: 14px;
   z-index: 20;
   display: flex;
-  align-items: flex-end;
-  gap: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   pointer-events: none;
 }
 
 .radar-wrap {
-  width: 196px;
-  height: 196px;
+  width: 178px;
+  height: 178px;
   border-radius: 50%;
   background: rgba(8, 12, 18, 0.88);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
@@ -432,14 +433,14 @@ body,
 }
 
 #radar-canvas {
-  width: 196px;
-  height: 196px;
+  width: 178px;
+  height: 178px;
   border-radius: 50%;
 }
 
 .zone-stack {
-  margin-bottom: 10px;
-  padding: 6px 12px;
+  max-width: 245px;
+  padding: 5px 10px;
   background: var(--hud-bg);
   border-left: 3px solid var(--gta-gold);
   backdrop-filter: blur(8px);
@@ -447,15 +448,18 @@ body,
 
 .street-name {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 18px;
   letter-spacing: 0.06em;
   color: #f8fafc;
   line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .coords-readout {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-muted);
 }
 
@@ -466,6 +470,7 @@ body,
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
+  max-width: calc(100vw - 520px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -482,6 +487,7 @@ body,
   font-weight: 700;
   letter-spacing: 0.08em;
   color: #fef08a;
+  white-space: nowrap;
 }
 
 .action-prompt.visible {
@@ -492,10 +498,10 @@ body,
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   padding: 5px 12px;
-  background: rgba(8, 11, 16, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 11, 16, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 11px;
   color: var(--text-muted);
   backdrop-filter: blur(6px);

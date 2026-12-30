@@ -421,6 +421,7 @@ export class WorldEntities {
     for (const p of this.peds) {
       p.walkTimer -= dt;
       if (p.panicTimer > 0) p.panicTimer -= dt;
+      if (p.hitCooldown > 0) p.hitCooldown -= dt;
 
       // Dodge player vehicle if close
       const pv = player.vehicle;
@@ -431,11 +432,11 @@ export class WorldEntities {
           p.angle = Math.atan2(p.y - pv.y, p.x - pv.x);
           p.panicTimer = 1.8;
         }
-        if (d < pv.spec.width * 0.72 && speed > 6 && pv.z < 1) {
-          // Knocked aside lightly + wanted level bump
-          p.x += Math.cos(p.angle) * 2.5;
-          p.y += Math.sin(p.angle) * 2.5;
-          wantedSystem.addHeat(0.65, 'Reckless driving near students!');
+        if (d < pv.spec.width * 0.72 && speed > 6 && pv.z < 1 && !(p.hitCooldown > 0)) {
+          p.hitCooldown = 2.5;
+          p.x += Math.cos(p.angle) * 3.0;
+          p.y += Math.sin(p.angle) * 3.0;
+          wantedSystem.addHeat(0.45, 'Reckless driving near students!');
           this.addFloatingText(p.x, p.y - 2, 'WATCH IT!', '#f87171');
         }
       }

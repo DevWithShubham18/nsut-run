@@ -2,7 +2,7 @@ import { latLngToMeters, metersToLatLng, distanceMeters, WORLD_BOUNDS_METERS } f
 export { WORLD_BOUNDS_METERS };
 
 // Real NSUT Dwarka Sector-3 Campus Dataset
-// Traced directly from high-zoom Google Maps satellite & hybrid imagery (28.6102° N, 77.0377° E)
+// Traced pixel-for-pixel from z=18 & z=19 Google Maps satellite & hybrid imagery (28.6102° N, 77.0377° E)
 
 const rawRoads = [
   // 1. Azad Hind Fauj Marg / Mall Rd (Western Highway)
@@ -74,10 +74,10 @@ const rawRoads = [
     points: [
       [28.6093, 77.0352],
       [28.6096, 77.0361],
-      [28.6099, 77.0366],
-      [28.6101, 77.0369], // Nescafe Junction
-      [28.6101, 77.0376], // Central Fountain
-      [28.6106, 77.0389], // East Parking Lot
+      [28.60995, 77.03655],
+      [28.61015, 77.03705], // Nescafe / Director Office plaza
+      [28.61013, 77.03784], // Central Fountain
+      [28.61062, 77.03915], // East Parking Lot
       [28.6108, 77.0398], // Sports Approach
     ],
   },
@@ -89,7 +89,7 @@ const rawRoads = [
     speedLimit: 35,
     isCampus: true,
     points: [
-      [28.6101, 77.0366],
+      [28.61015, 77.03655],
       [28.6106, 77.0365],
       [28.6112, 77.0365],
       [28.6117, 77.0365], // Student Centre corner
@@ -105,10 +105,10 @@ const rawRoads = [
     isCampus: true,
     points: [
       [28.6117, 77.0365],
-      [28.6117, 77.0375], // Front of APJ Abdul Kalam Complex
+      [28.61175, 77.0375], // Front of APJ Abdul Kalam Complex
       [28.6118, 77.0386], // Medical Centre
       [28.6113, 77.0391], // Library Parking
-      [28.6106, 77.0389], // Connects back to Academic Avenue
+      [28.61062, 77.03915], // Connects back to Academic Avenue
     ],
   },
   // 8. Hostel West Access & 2-Wheeler Parking
@@ -163,7 +163,7 @@ const rawRoads = [
       [28.6085, 77.0355],
       [28.6083, 77.0369],
       [28.6084, 77.0380], // Guest House
-      [28.6087, 77.0391], // Girls Hostels
+      [28.6087, 77.0391], // Training & Placement / Girls Hostels
       [28.6091, 77.0402], // Sports Complex South Gate
       [28.6099, 77.0401], // Basketball / Tennis Courts
       [28.6108, 77.0398], // Connects to Academic Avenue
@@ -227,13 +227,11 @@ const rawRoads = [
   },
 ];
 
-// Convert raw roads into metric polylines + build graph nodes for traffic/security AI
 export const ROADS = rawRoads.map((r) => ({
   ...r,
   pts: r.points.map(([lat, lng]) => latLngToMeters(lat, lng)),
 }));
 
-// Build connected road graph (merge vertices within 8m)
 export const ROAD_GRAPH = (() => {
   const nodes = [];
   const MERGE_DIST = 10;
@@ -264,214 +262,286 @@ export const ROAD_GRAPH = (() => {
   return nodes;
 })();
 
-// Real NSUT Campus Building Footprints (traced accurately so roads stay clear)
+// Exact 3D NSUT Campus Building Footprints traced from z=19 satellite image (nsut_z19_core.jpg)
 const rawBuildings = [
   {
     id: 'admin_block',
     name: 'Administrative Block',
-    lat: 28.60955,
-    lng: 77.03705,
-    w: 44,
-    h: 28,
-    angleDeg: -16,
+    style: 'brick_portico',
+    lat: 28.60962,
+    lng: 77.03728,
+    w: 36,
+    h: 18,
+    angleDeg: -22,
     height: 16,
-    roofColor: 'rgba(182, 82, 64, 0.35)',
-    wallColor: '#6f3328',
+    roofColor: '#7c2d23',
+    wallColor: '#9b3f2f',
     label: 'ADMIN BLOCK',
+  },
+  {
+    id: 'directors_wing',
+    name: 'Director & DSW Office',
+    style: 'brick',
+    lat: 28.60992,
+    lng: 77.03692,
+    w: 22,
+    h: 16,
+    angleDeg: -22,
+    height: 13,
+    roofColor: '#7c3227',
+    wallColor: '#984132',
+    label: 'DIRECTOR OFFICE',
+  },
+  {
+    id: 'connecting_block',
+    name: 'Connecting Block',
+    style: 'brick',
+    lat: 28.60972,
+    lng: 77.03774,
+    w: 28,
+    h: 13,
+    angleDeg: -22,
+    height: 12,
+    roofColor: '#823b2c',
+    wallColor: '#9b4a39',
+    label: 'CONNECTING BLOCK',
   },
   {
     id: 'ece_block',
     name: 'Block 4 (ECE & BT)',
-    lat: 28.60942,
-    lng: 77.03775,
-    w: 36,
-    h: 22,
-    angleDeg: -16,
-    height: 15,
-    roofColor: 'rgba(176, 98, 72, 0.35)',
-    wallColor: '#6b3e2e',
+    style: 'brick',
+    lat: 28.60934,
+    lng: 77.03766,
+    w: 34,
+    h: 16,
+    angleDeg: -24,
+    height: 16,
+    roofColor: '#7e3326',
+    wallColor: '#9a4435',
     label: 'BLOCK 4 • ECE/BT',
   },
   {
     id: 'coe_block',
     name: 'Block 5 (COE & IT)',
-    lat: 28.61045,
-    lng: 77.03785,
-    w: 48,
-    h: 34,
-    angleDeg: -16,
-    height: 18,
-    roofColor: 'rgba(178, 102, 74, 0.35)',
-    wallColor: '#6b4030',
+    style: 'brick',
+    lat: 28.60966,
+    lng: 77.03838,
+    w: 30,
+    h: 24,
+    angleDeg: -20,
+    height: 17,
+    roofColor: '#833c2e',
+    wallColor: '#a04b39',
     label: 'BLOCK 5 • COE/IT',
   },
   {
     id: 'ice_block',
-    name: 'Block 6 (ICE & MPAE)',
-    lat: 28.60972,
-    lng: 77.03845,
-    w: 38,
-    h: 24,
+    name: 'Block 6 (ICE / Mech / Humanities)',
+    style: 'brick',
+    lat: 28.61058,
+    lng: 77.03778,
+    w: 52,
+    h: 28,
     angleDeg: -16,
-    height: 15,
-    roofColor: 'rgba(168, 92, 68, 0.35)',
-    wallColor: '#5c362a',
-    label: 'BLOCK 6 • ICE/MPAE',
+    height: 17,
+    roofColor: '#7a352a',
+    wallColor: '#944335',
+    label: 'BLOCK 6 • ICE / MECH',
   },
   {
     id: 'central_library',
-    name: 'Central Library & Workshop',
-    lat: 28.61115,
-    lng: 77.03855,
-    w: 38,
-    h: 22,
-    angleDeg: 20,
-    height: 14,
-    roofColor: 'rgba(164, 152, 134, 0.35)',
-    wallColor: '#58534a',
+    name: 'Central Library NSUT',
+    style: 'modern_curved',
+    lat: 28.61038,
+    lng: 77.03892,
+    w: 34,
+    h: 28,
+    angleDeg: 18,
+    height: 15,
+    roofColor: '#5c6672',
+    wallColor: '#8b7362',
     label: 'CENTRAL LIBRARY',
   },
   {
+    id: 'fashion_workshop',
+    name: 'Workshop & Fashion Tech',
+    style: 'industrial',
+    lat: 28.61148,
+    lng: 77.03895,
+    w: 22,
+    h: 28,
+    angleDeg: 16,
+    height: 10,
+    roofColor: '#475569',
+    wallColor: '#64748b',
+    label: 'WORKSHOP',
+  },
+  {
     id: 'apj_complex',
-    name: 'APJ Abdul Kalam Complex',
+    name: 'Dr. APJ Abdul Kalam Complex',
+    style: 'modern_glass',
     lat: 28.61212,
-    lng: 77.03715,
-    w: 58,
-    h: 34,
-    angleDeg: -8,
-    height: 20,
-    roofColor: 'rgba(148, 165, 185, 0.32)',
-    wallColor: '#485666',
+    lng: 77.03704,
+    w: 56,
+    h: 32,
+    angleDeg: -10,
+    height: 21,
+    roofColor: '#64748b',
+    wallColor: '#475569',
     label: 'APJ COMPLEX',
+  },
+  {
+    id: 'smart_block',
+    name: 'NSUT Smart Block',
+    style: 'modern_glass',
+    lat: 28.61202,
+    lng: 77.03776,
+    w: 24,
+    h: 18,
+    angleDeg: -10,
+    height: 15,
+    roofColor: '#526071',
+    wallColor: '#3e4c5e',
+    label: 'SMART BLOCK',
   },
   {
     id: 'student_centre',
     name: 'NSUT Student Centre',
-    lat: 28.61175,
-    lng: 77.03688,
+    style: 'brick',
+    lat: 28.61168,
+    lng: 77.03668,
     w: 22,
     h: 18,
     angleDeg: -8,
     height: 11,
-    roofColor: 'rgba(186, 138, 86, 0.35)',
-    wallColor: '#694e32',
+    roofColor: '#885334',
+    wallColor: '#a36442',
     label: 'STUDENT CENTRE',
   },
   {
     id: 'medical_centre',
     name: 'NSUT Medical Centre',
-    lat: 28.61195,
-    lng: 77.03815,
-    w: 24,
-    h: 16,
+    style: 'brick',
+    lat: 28.61192,
+    lng: 77.03835,
+    w: 20,
+    h: 14,
     angleDeg: -8,
     height: 9,
-    roofColor: 'rgba(205, 92, 92, 0.32)',
-    wallColor: '#733535',
+    roofColor: '#8d3636',
+    wallColor: '#a94848',
     label: 'MEDICAL CENTRE',
   },
   {
     id: 'bh4_ramanujan',
     name: 'Ramanujan Hostel (BH-4)',
+    style: 'hostel',
     lat: 28.61302,
     lng: 77.03475,
     w: 32,
-    h: 28,
+    h: 26,
     angleDeg: -10,
-    height: 17,
-    roofColor: 'rgba(180, 120, 92, 0.35)',
-    wallColor: '#684536',
+    height: 18,
+    roofColor: '#7a4b36',
+    wallColor: '#9c6248',
     label: 'RAMANUJAN (BH-4)',
   },
   {
     id: 'bh3_hostel',
     name: 'Boys Hostel BH-3',
+    style: 'hostel',
     lat: 28.61315,
     lng: 77.03578,
-    w: 36,
-    h: 28,
+    w: 34,
+    h: 26,
     angleDeg: -8,
-    height: 17,
-    roofColor: 'rgba(176, 118, 90, 0.35)',
-    wallColor: '#654434',
+    height: 18,
+    roofColor: '#784935',
+    wallColor: '#965d44',
     label: 'BOYS HOSTEL BH-3',
   },
   {
     id: 'bh2_hostel',
     name: 'Boys Hostel BH-2',
+    style: 'hostel',
     lat: 28.61262,
     lng: 77.03582,
-    w: 34,
-    h: 24,
+    w: 32,
+    h: 22,
     angleDeg: -8,
-    height: 16,
-    roofColor: 'rgba(176, 118, 90, 0.35)',
-    wallColor: '#654434',
+    height: 17,
+    roofColor: '#784935',
+    wallColor: '#965d44',
     label: 'BOYS HOSTEL BH-2',
   },
   {
     id: 'bh1_hostel',
     name: 'Boys Hostel BH-1',
+    style: 'hostel',
     lat: 28.61225,
     lng: 77.03568,
-    w: 30,
-    h: 20,
+    w: 28,
+    h: 18,
     angleDeg: -8,
-    height: 16,
-    roofColor: 'rgba(176, 118, 90, 0.35)',
-    wallColor: '#654434',
+    height: 17,
+    roofColor: '#784935',
+    wallColor: '#965d44',
     label: 'BOYS HOSTEL BH-1',
   },
   {
     id: 'guest_house',
     name: 'NSUT Guest House',
+    style: 'brick',
     lat: 28.60812,
     lng: 77.03818,
     w: 30,
-    h: 20,
+    h: 18,
     angleDeg: -10,
     height: 12,
-    roofColor: 'rgba(182, 88, 66, 0.38)',
-    wallColor: '#723729',
+    roofColor: '#823929',
+    wallColor: '#9c4b39',
     label: 'GUEST HOUSE',
   },
   {
-    id: 'girls_hostel',
-    name: 'Girls Hostels (Saraswati / K.C.)',
-    lat: 28.60868,
+    id: 'tnp_building',
+    name: 'Training & Placement / Girls Hostel',
+    style: 'hostel',
+    lat: 28.60878,
     lng: 77.03945,
-    w: 34,
-    h: 26,
+    w: 32,
+    h: 24,
     angleDeg: -12,
     height: 17,
-    roofColor: 'rgba(172, 128, 110, 0.35)',
-    wallColor: '#63493e',
-    label: 'GIRLS HOSTELS',
+    roofColor: '#6f5146',
+    wallColor: '#8f695b',
+    label: 'T&P / GIRLS HOSTEL',
   },
   {
     id: 'staff_quarters',
     name: 'Faculty & Staff Quarters',
+    style: 'hostel',
     lat: 28.61388,
     lng: 77.03835,
     w: 44,
-    h: 30,
+    h: 28,
     angleDeg: -8,
     height: 15,
-    roofColor: 'rgba(155, 140, 122, 0.32)',
-    wallColor: '#564e44',
+    roofColor: '#5c544a',
+    wallColor: '#7a7064',
     label: 'STAFF QUARTERS',
   },
   {
     id: 'sbi_complex',
     name: 'SBI & Shopping Complex',
+    style: 'modern_glass',
     lat: 28.60868,
     lng: 77.04178,
-    w: 20,
-    h: 18,
+    w: 18,
+    h: 16,
     angleDeg: -5,
     height: 10,
-    roofColor: 'rgba(104, 148, 185, 0.32)',
-    wallColor: '#3a5469',
+    roofColor: '#3a5469',
+    wallColor: '#4c6d87',
     label: 'SBI / SHOPS',
   },
 ];
@@ -512,9 +582,9 @@ export const ZONES = [
     id: 'central_fountain',
     name: 'Central Fountain Plaza',
     type: 'plaza',
-    ...latLngToMeters(28.61015, 77.03765),
-    rx: 18,
-    ry: 18,
+    ...latLngToMeters(28.61013, 77.03784),
+    rx: 16,
+    ry: 16,
     color: 'rgba(56, 189, 248, 0.16)',
     stroke: 'rgba(56, 189, 248, 0.55)',
   },
@@ -540,70 +610,60 @@ export const ZONES = [
   },
 ];
 
-// Stunt Ramps placed on Moksha Ground & Cricket Field
 export const STUNT_RAMPS = [
   { id: 'ramp_moksha', label: 'MOKSHA STAGE RAMP', ...latLngToMeters(28.61105, 77.03705), angle: -0.35, w: 10, l: 16 },
   { id: 'ramp_cricket', label: 'CRICKET BOUNDARY JUMP', ...latLngToMeters(28.61035, 77.04105), angle: 1.57, w: 10, l: 16 },
 ];
 
-// Curated Street View coverage anchor nodes (Azad Hind Fauj Marg, Main Gate, North Gate, Sector-3, Vardhman Rd)
-// Used when snapping Street View to verified Google Street View car coverage when no API key is set
+// Verified working Google Street View coverage nodes across NSUT & perimeter roads
 export const STREET_VIEW_NODES = [
-  { id: 'sv_main_gate', label: 'NSUT Main Gate (Azad Hind Fauj Marg)', lat: 28.60912, lng: 77.03455, heading: 72 },
-  { id: 'sv_mall_north', label: 'Azad Hind Fauj Marg North', lat: 28.61145, lng: 77.03395, heading: 165 },
-  { id: 'sv_north_gate', label: 'NSUT North Hostel Gate', lat: 28.61315, lng: 77.03348, heading: 95 },
-  { id: 'sv_mall_south', label: 'Mall Rd / Dwarka Sector-3 Crossing', lat: 28.60745, lng: 77.03512, heading: 345 },
-  { id: 'sv_dduc_rd', label: 'Sector-3 / DDUC Approach Rd', lat: 28.60635, lng: 77.03845, heading: 15 },
-  { id: 'sv_vardhman', label: 'Vardhman Market / East Campus Rd', lat: 28.60985, lng: 77.04215, heading: 270 },
-  { id: 'sv_grounds_east', label: 'NSUT Cricket & Track East Gate', lat: 28.61085, lng: 77.04222, heading: 260 },
-  { id: 'sv_admin_campus', label: 'Academic Avenue (Campus Interior)', lat: 28.60985, lng: 77.03695, heading: 65 },
-  { id: 'sv_apj_campus', label: 'APJ Complex Plaza', lat: 28.61175, lng: 77.03725, heading: 10 },
+  { id: 'sv_admin_campus', label: 'Academic Avenue / Admin Plaza', lat: 28.60985, lng: 77.03695, heading: 65 },
+  { id: 'sv_main_gate', label: 'NSUT Main Gate (Azad Hind Fauj Marg)', lat: 28.60905, lng: 77.03428, heading: 70 },
+  { id: 'sv_campus_entry', label: 'Main Campus Entry Road', lat: 28.60945, lng: 77.03555, heading: 70 },
+  { id: 'sv_fountain', label: 'Central Fountain Plaza', lat: 28.61018, lng: 77.03758, heading: 90 },
+  { id: 'sv_library', label: 'Central Library Walkway', lat: 28.61045, lng: 77.03915, heading: 240 },
+  { id: 'sv_north_gate', label: 'North Hostel Gate (Mall Rd)', lat: 28.61310, lng: 77.03315, heading: 90 },
+  { id: 'sv_mall_mid', label: 'Azad Hind Fauj Marg Mid', lat: 28.61050, lng: 77.03385, heading: 90 },
+  { id: 'sv_bus_stop', label: 'NSUT Bus Stop (Mall Rd)', lat: 28.60870, lng: 77.03442, heading: 70 },
+  { id: 'sv_track', label: '400m Running Track / Sports Ground', lat: 28.60872, lng: 77.04115, heading: 180 },
+  { id: 'sv_dduc_rd', label: 'Sector-3 / DDUC Approach Rd', lat: 28.60630, lng: 77.03845, heading: 0 },
 ];
 
-// Iconic NSUT Campus Landmarks for GPS Waypoints, Fast Travel & HUD
 export const LANDMARKS = [
   {
     id: 'main_gate',
     name: 'NSUT Main Gate',
     tag: 'GATE',
-    lat: 28.60925,
-    lng: 77.03515,
+    lat: 28.60928,
+    lng: 77.03518,
     headingDeg: 70,
-    svLat: 28.60912,
-    svLng: 77.03455,
     desc: 'Azad Hind Fauj Marg entry. Watch out for Security ID checks!',
   },
   {
     id: 'admin_block',
     name: 'Administrative Block',
     tag: 'ADMIN',
-    lat: 28.60992,
-    lng: 77.03685,
-    headingDeg: 110,
-    svLat: 28.60985,
-    svLng: 77.03695,
+    lat: 28.60988,
+    lng: 77.03652,
+    headingDeg: 100,
     desc: 'Main red-brick hub with VC office, SBI basement & Main Auditorium.',
   },
   {
     id: 'central_fountain',
     name: 'Central Fountain Plaza',
     tag: 'PLAZA',
-    lat: 28.61018,
-    lng: 77.03758,
+    lat: 28.61014,
+    lng: 77.03746,
     headingDeg: 90,
-    svLat: 28.60985,
-    svLng: 77.03695,
     desc: 'Heart of the academic blocks — prime spot for 360° donuts.',
   },
   {
     id: 'nescafe',
     name: 'Nescafe & Nescii Lawn',
     tag: 'CHILL',
-    lat: 28.61015,
-    lng: 77.03652,
+    lat: 28.61022,
+    lng: 77.03645,
     headingDeg: 285,
-    svLat: 28.60985,
-    svLng: 77.03695,
     desc: 'Ice tea, Maggi, and campus hangout central.',
   },
   {
@@ -613,8 +673,6 @@ export const LANDMARKS = [
     lat: 28.61175,
     lng: 77.03725,
     headingDeg: 0,
-    svLat: 28.61175,
-    svLng: 77.03725,
     desc: 'Massive lecture hall complex — race here before 9:00 AM attendance lock!',
   },
   {
@@ -622,10 +680,8 @@ export const LANDMARKS = [
     name: 'NSUT Student Centre (SC)',
     tag: 'FOOD',
     lat: 28.61172,
-    lng: 77.03652,
+    lng: 77.03642,
     headingDeg: 45,
-    svLat: 28.61175,
-    svLng: 77.03725,
     desc: 'Mini Zayca, canteen stalls, societies & fast snack pickups.',
   },
   {
@@ -635,19 +691,15 @@ export const LANDMARKS = [
     lat: 28.61105,
     lng: 77.03665,
     headingDeg: 90,
-    svLat: 28.61085,
-    svLng: 77.03415,
     desc: 'Home of Moksha cultural fest & Innovision stunt shows!',
   },
   {
     id: 'central_library',
     name: 'Central Library & Workshop',
     tag: 'BOOKS',
-    lat: 28.61128,
-    lng: 77.03905,
+    lat: 28.61082,
+    lng: 77.03915,
     headingDeg: 240,
-    svLat: 28.60985,
-    svLng: 77.04215,
     desc: 'AC study halls & Workshop repair bay (clears Security Wanted Stars!).',
   },
   {
@@ -657,19 +709,15 @@ export const LANDMARKS = [
     lat: 28.61265,
     lng: 77.03635,
     headingDeg: 315,
-    svLat: 28.61315,
-    svLng: 77.03348,
     desc: 'BH-1 through BH-4 Ramanujan — tight hostel alleys to shake security.',
   },
   {
     id: 'girls_hostels',
     name: 'Girls Hostels & Guest House',
     tag: 'SOUTH',
-    lat: 28.60868,
+    lat: 28.60858,
     lng: 77.03892,
     headingDeg: 80,
-    svLat: 28.60635,
-    svLng: 77.03845,
     desc: 'Lush southern avenue leading from Guest House to Sports Complex.',
   },
   {
@@ -679,8 +727,6 @@ export const LANDMARKS = [
     lat: 28.61082,
     lng: 77.04085,
     headingDeg: 135,
-    svLat: 28.61085,
-    svLng: 77.04222,
     desc: 'Wide-open green pitch perfect for full-throttle drifts & jumps.',
   },
   {
@@ -690,8 +736,6 @@ export const LANDMARKS = [
     lat: 28.60912,
     lng: 77.04032,
     headingDeg: 110,
-    svLat: 28.60985,
-    svLng: 77.04215,
     desc: '400m synthetic stadium track — beat the NSUT Campus Lap Record!',
   },
 ].map((l) => ({
@@ -699,7 +743,6 @@ export const LANDMARKS = [
   ...latLngToMeters(l.lat, l.lng),
 }));
 
-// Helper: find nearest road name & street view node to any world point (x, y)
 export function getNearestRoadInfo(x, y) {
   let bestDist = Infinity;
   let bestRoad = ROADS[0];
@@ -749,7 +792,6 @@ export function getNearestStreetViewNode(lat, lng) {
   return { node: best, approxMeters: bestD * 105000 };
 }
 
-// Helper for surface friction multiplier based on road / zone
 export function getSurfaceAt(x, y) {
   const { road, distance } = getNearestRoadInfo(x, y);
   if (distance <= road.width * 0.65) {
@@ -765,7 +807,6 @@ export function getSurfaceAt(x, y) {
   return { type: 'campus_turf', label: 'NSUT Campus Grounds', grip: 0.75, drag: 1.18 };
 }
 
-// Convert meter coords back to lat/lng cleanly
 export function worldToLatLng(x, y) {
   return metersToLatLng(x, y);
 }

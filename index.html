@@ -2,11 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="alternate icon" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>NSUT RUN — GTA Campus Edition | Real Google Maps &amp; Street View</title>
+    <title>NSUT RUN 3D — GTA Campus Edition | Real Google Maps &amp; Street View</title>
     <meta
       name="description"
-      content="Open-world GTA-style campus driving and free-roam game set on the real Netaji Subhas University of Technology (NSUT Dwarka) Google Maps Satellite &amp; Street View."
+      content="3D open-world GTA-style campus game set on the real Netaji Subhas University of Technology (NSUT Dwarka) Google Maps Satellite &amp; Street View."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,17 +19,20 @@
   </head>
   <body>
     <main id="game-root">
-      <canvas id="game-canvas" aria-label="NSUT Run GTA Campus Map Canvas"></canvas>
+      <canvas id="game-canvas" aria-label="NSUT Run 3D GTA Campus Canvas"></canvas>
 
       <!-- Top-Left Tactical Controls -->
       <header class="hud-top-left" aria-label="Game controls">
         <div class="brand-chip">
-          <span class="brand-mark">NSUT</span>
+          <span class="brand-mark">NSUT 3D</span>
           <span class="brand-sub">RUN • DWARKA SEC-3</span>
         </div>
         <div class="toolbar-row">
           <button id="btn-map-layer" class="hud-btn" title="Cycle Google Map Layer (M)">
-            <span id="hud-map-layer">GOOGLE HYBRID</span>
+            <span id="hud-map-layer">GOOGLE HYBRID 3D</span>
+          </button>
+          <button id="btn-camera-mode" class="hud-btn" title="Cycle 3D Camera Angle (C)">
+            <span id="hud-cam-mode">CAM: CHASE 3D</span>
           </button>
           <button id="btn-tod" class="hud-btn" title="Cycle Time of Day (T)">
             <span id="hud-tod-badge">AFTERNOON</span>
@@ -116,13 +121,13 @@
       <div class="hud-bottom-center">
         <div id="hud-action-prompt" class="action-prompt">[F] ENTER VEHICLE</div>
         <div class="controls-strip">
-          <span><b>WASD</b> Drive / Walk</span>
-          <span><b>SPACE</b> Handbrake Drift</span>
-          <span><b>SHIFT</b> Nitro / Sprint</span>
+          <span><b>WASD</b> Walk / Drive</span>
+          <span><b>SPACE</b> Jump / Drift</span>
+          <span><b>SHIFT</b> Sprint / Nitro</span>
+          <span><b>DRAG / Q·E</b> Orbit 3D</span>
           <span><b>F</b> Enter / Exit</span>
-          <span><b>H</b> Horn / Siren</span>
+          <span><b>C</b> Camera</span>
           <span><b>V</b> Street View</span>
-          <span><b>TAB</b> Campus GPS</span>
         </div>
       </div>
 
@@ -133,7 +138,7 @@
             <span id="hud-speed-val" class="speedo-val">0</span>
             <span class="speedo-unit">KM/H</span>
           </div>
-          <div id="hud-vehicle-name" class="vehicle-name">DAY SCHOLAR SWIFT</div>
+          <div id="hud-vehicle-name" class="vehicle-name">ON FOOT • NSUT STUDENT</div>
           <div id="hud-surface-tag" class="surface-tag">NSUT CAMPUS</div>
         </div>
       </section>
@@ -147,7 +152,7 @@
         <div class="touch-pad-right">
           <button class="touch-btn small" data-key="KeyF">F</button>
           <button class="touch-btn small" data-key="ShiftLeft">N₂O</button>
-          <button class="touch-btn" data-key="Space">DRIFT</button>
+          <button class="touch-btn" data-key="Space">ACT</button>
           <button class="touch-btn" data-key="KeyS">▼</button>
           <button class="touch-btn go" data-key="KeyW">▲</button>
         </div>
@@ -169,7 +174,7 @@
             <a id="link-sv-external" class="hud-btn" target="_blank" rel="noopener noreferrer">
               OPEN IN GOOGLE MAPS ↗
             </a>
-            <button id="btn-sv-close" class="hud-btn accent">BACK TO GTA [V / ESC]</button>
+            <button id="btn-sv-close" class="hud-btn accent">BACK TO 3D GTA [V / ESC]</button>
           </div>
         </div>
         <div class="sv-anchor-bar" id="sv-anchor-list"></div>
@@ -213,7 +218,7 @@
       <div id="settings-modal" class="modal-overlay" hidden>
         <div class="modal-card settings-card">
           <div class="modal-head">
-            <h2>GOOGLE MAPS &amp; GAME SETTINGS</h2>
+            <h2>GOOGLE MAPS &amp; 3D GAME SETTINGS</h2>
             <button id="btn-settings-close" class="hud-btn">DONE</button>
           </div>
           <div class="settings-body">
@@ -239,26 +244,26 @@
 
             <div class="setting-block row-checks">
               <label><input type="checkbox" id="chk-road-guides" /> Show Campus Road Guides Overlay</label>
-              <label><input type="checkbox" id="chk-buildings-25d" checked /> Show 2.5D Extruded Building Walls</label>
+              <label><input type="checkbox" id="chk-buildings-25d" checked /> Show 3D NSUT Campus Buildings</label>
               <label><input type="checkbox" id="chk-rotate-radar" checked /> Rotate Radar with Heading</label>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Title / Splash Overlay over live NSUT Google Map -->
+      <!-- Title / Splash Overlay over live 3D NSUT Google Map -->
       <div id="start-overlay" class="start-overlay">
         <div class="start-panel">
           <div class="start-kicker">NETAJI SUBHAS UNIVERSITY OF TECHNOLOGY • SECTOR-3, DWARKA</div>
-          <h1 class="start-title">NSUT RUN</h1>
+          <h1 class="start-title">NSUT RUN 3D</h1>
           <p class="start-copy">
-            2.5D top-down GTA free-roam directly over live Google Maps satellite imagery of NSUT campus, paired with
-            synced Google Street View. Drift around Central Fountain, tear up Moksha Ground, hit the 400m track, and
-            outrun Campus Security.
+            Full 3D third-person GTA open-world built on real Google Maps satellite imagery of NSUT Dwarka, complete with
+            3D campus buildings, animated walking/sprinting protagonist, drivable Indian &amp; campus rides, and live
+            Google Street View sync.
           </p>
 
           <div class="starter-pick">
-            <div class="pick-label">SELECT STARTER RIDE AT MAIN GATE</div>
+            <div class="pick-label">CHOOSE YOUR PARKED RIDE AT MAIN GATE (START ON FOOT)</div>
             <div class="starter-grid" id="starter-vehicles">
               <button class="ride-card active" data-ride="gt_supercar">
                 <strong>MOKSHA GT</strong>
