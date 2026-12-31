@@ -442,242 +442,166 @@ function updateHumanLocomotion(mesh, { x, y, groundY = 0, jumpZ = 0, angle = 0, 
   }
 }
 
-let _botanicalShirtTex = null;
-function getBotanicalShirtTexture() {
-  if (_botanicalShirtTex) return _botanicalShirtTex;
-  if (typeof document === 'undefined') return null;
-  const W = 512;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = W;
-  const ctx = c.getContext('2d');
-
-  // Deep matte charcoal-black shirt ground with fine weave
-  ctx.fillStyle = '#131417';
-  ctx.fillRect(0, 0, W, W);
-  ctx.fillStyle = 'rgba(255,255,255,0.022)';
-  for (let i = 0; i < W; i += 4) {
-    ctx.fillRect(i, 0, 1, W);
-    ctx.fillRect(0, i, W, 1);
-  }
-
-  // Dramatic cream etched split-frond botanical & bird-of-paradise foliage (photo 2)
-  const drawFrondFan = (cx, cy, rot, sc) => {
-    for (const ox of [-W, 0, W]) {
-      for (const oy of [-W, 0, W]) {
-        const px = cx + ox;
-        const py = cy + oy;
-        if (px < -180 || px > W + 180 || py < -180 || py > W + 180) continue;
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(rot);
-        ctx.scale(sc, sc);
-
-        // Sweeping split palm/banana leaf blades + fine dense cream etching lines
-        ctx.strokeStyle = '#e5dbc6';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(-4, 62);
-        ctx.bezierCurveTo(10, 18, 12, -26, -6, -68);
-        ctx.stroke();
-
-        const lobes = [
-          [-1, -55, -24, 34],
-          [-1, -30, -34, 42],
-          [-1, -4, -36, 44],
-          [-1, 22, -28, 36],
-          [1, -48, 22, 32],
-          [1, -22, 32, 42],
-          [1, 6, 30, 38],
-          [1, 30, 22, 28],
-        ];
-        for (const [side, yBase, xTip, len] of lobes) {
-          ctx.beginPath();
-          ctx.moveTo(0, yBase);
-          ctx.quadraticCurveTo(xTip * 0.55, yBase - 14, xTip, yBase + 6);
-          ctx.quadraticCurveTo(xTip * 0.65, yBase + 16, 0, yBase + 14);
-          ctx.strokeStyle = '#dfd4be';
-          ctx.lineWidth = 1.05;
-          ctx.stroke();
-
-          ctx.lineWidth = 0.78;
-          ctx.strokeStyle = '#cfc5af';
-          for (let f = 1; f <= 4; f++) {
-            const frac = f / 5;
-            ctx.beginPath();
-            ctx.moveTo(side * 2, yBase + f * 2.5);
-            ctx.quadraticCurveTo(xTip * frac * 0.65, yBase - 5 + f * 2.2, xTip * (0.45 + 0.5 * frac), yBase + f * 2.4);
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
-      }
-    }
-  };
-
-  const placements = [
-    [68, 72, 0.42, 0.92], [218, 54, -0.48, 0.88], [372, 82, 0.95, 0.94],
-    [136, 198, -0.82, 0.85], [298, 186, 0.18, 0.98], [448, 210, -1.18, 0.9],
-    [52, 336, 1.35, 0.88], [206, 326, -0.25, 0.96], [358, 344, 0.72, 0.86],
-    [118, 458, 2.3, 0.9], [278, 444, -2.5, 0.84], [436, 462, 1.95, 0.92],
-  ];
-  for (const [x, y, r, s] of placements) drawFrondFan(x, y, r, s);
-
-  const t = new THREE.CanvasTexture(c);
+let _realShirtTex = null;
+function getRealUserShirtTexture() {
+  if (_realShirtTex) return _realShirtTex;
+  const t = new THREE.TextureLoader().load('assets/avatar/shirt.jpg');
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1.5, 1.5);
+  t.repeat.set(1.55, 1.55);
   t.colorSpace = THREE.SRGBColorSpace;
-  _botanicalShirtTex = t;
-  return _botanicalShirtTex;
+  _realShirtTex = t;
+  return _realShirtTex;
 }
 
-let _denimTex = null;
-function getDenimTexture() {
-  if (_denimTex) return _denimTex;
-  if (typeof document === 'undefined') return null;
-  const W = 256;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = W;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#738292';
-  ctx.fillRect(0, 0, W, W);
-
-  // Subtle natural stonewashed twill without stark vertical stripes
-  ctx.strokeStyle = 'rgba(232, 240, 248, 0.11)';
-  ctx.lineWidth = 1;
-  for (let i = -W; i < W * 2; i += 3) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + W, W);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 180; i++) {
-    ctx.fillStyle = i % 2 ? 'rgba(245,248,255,0.035)' : 'rgba(28,38,52,0.035)';
-    ctx.fillRect((i * 53) % W, (i * 29) % W, 14, 5);
-  }
-  const t = new THREE.CanvasTexture(c);
+let _realJeansTex = null;
+function getRealUserJeansTexture() {
+  if (_realJeansTex) return _realJeansTex;
+  const t = new THREE.TextureLoader().load('assets/avatar/jeans.jpg');
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2.5, 2.5);
+  t.repeat.set(1.8, 2.2);
   t.colorSpace = THREE.SRGBColorSpace;
-  _denimTex = t;
-  return _denimTex;
+  _realJeansTex = t;
+  return _realJeansTex;
 }
 
-let _portraitFaceTex = null;
-function getPortraitFaceTexture() {
-  if (_portraitFaceTex) return _portraitFaceTex;
-  if (typeof document === 'undefined') return null;
-  const W = 512;
-  const H = 512;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d');
-
-  // Natural balanced warm wheat skin tone matched to photo 2
-  ctx.fillStyle = '#c48d6d';
-  ctx.fillRect(0, 0, W, H);
-
-  // Soft neck/chin contour shadow
-  const neckGrad = ctx.createLinearGradient(0, H * 0.68, 0, H);
-  neckGrad.addColorStop(0, 'rgba(148, 96, 72, 0)');
-  neckGrad.addColorStop(1, 'rgba(110, 68, 48, 0.28)');
-  ctx.fillStyle = neckGrad;
-  ctx.fillRect(0, H * 0.68, W, H * 0.32);
-
-  // Natural rose warmth on cheeks
-  for (const cx of [W * 0.415, W * 0.585]) {
-    const g = ctx.createRadialGradient(cx, H * 0.57, 4, cx, H * 0.57, 46);
-    g.addColorStop(0, 'rgba(218, 128, 106, 0.22)');
-    g.addColorStop(1, 'rgba(218, 128, 106, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  // Soft orbital shadows
-  for (const ex of [W * 0.44, W * 0.56]) {
-    const eg = ctx.createRadialGradient(ex, H * 0.45, 2, ex, H * 0.45, 24);
-    eg.addColorStop(0, 'rgba(110, 64, 46, 0.22)');
-    eg.addColorStop(1, 'rgba(110, 64, 46, 0)');
-    ctx.fillStyle = eg;
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  // Nose bridge highlight & soft alar nostril shading
-  ctx.fillStyle = 'rgba(242, 194, 162, 0.24)';
-  ctx.beginPath();
-  ctx.ellipse(W * 0.5, H * 0.505, 9, 28, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(58, 30, 22, 0.48)';
-  ctx.beginPath();
-  ctx.ellipse(W * 0.484, H * 0.588, 4.6, 3.0, -0.2, 0, Math.PI * 2);
-  ctx.ellipse(W * 0.516, H * 0.588, 4.6, 3.0, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Natural parted lips matched to photo 2
-  const my = H * 0.725;
-  ctx.fillStyle = '#975b50';
-  ctx.beginPath();
-  ctx.moveTo(W * 0.46, my);
-  ctx.quadraticCurveTo(W * 0.482, my - 8, W * 0.5, my - 4.5);
-  ctx.quadraticCurveTo(W * 0.518, my - 8, W * 0.54, my);
-  ctx.quadraticCurveTo(W * 0.5, my + 3.5, W * 0.46, my);
-  ctx.fill();
-
-  ctx.fillStyle = '#aa6d60';
-  ctx.beginPath();
-  ctx.moveTo(W * 0.462, my + 1);
-  ctx.quadraticCurveTo(W * 0.5, my + 13, W * 0.538, my + 1);
-  ctx.quadraticCurveTo(W * 0.5, my + 3.5, W * 0.462, my + 1);
-  ctx.fill();
-
-  ctx.strokeStyle = '#66342c';
-  ctx.lineWidth = 1.7;
-  ctx.beginPath();
-  ctx.moveTo(W * 0.459, my + 0.5);
-  ctx.quadraticCurveTo(W * 0.5, my + 2.8, W * 0.541, my + 0.5);
-  ctx.stroke();
-
-  // Subtle chin beauty mark & cleft matched to photo 2
-  ctx.fillStyle = 'rgba(56, 32, 24, 0.55)';
-  ctx.beginPath();
-  ctx.arc(W * 0.518, H * 0.782, 2.0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const t = new THREE.CanvasTexture(c);
+let _realHairTex = null;
+function getRealUserHairTexture() {
+  if (_realHairTex) return _realHairTex;
+  const t = new THREE.TextureLoader().load('assets/avatar/hair.jpg');
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2.0, 2.0);
   t.colorSpace = THREE.SRGBColorSpace;
-  _portraitFaceTex = t;
-  return _portraitFaceTex;
+  _realHairTex = t;
+  return _realHairTex;
 }
 
-function makePortraitHeadGeometry() {
+let _realFaceTex = null;
+function getRealUserFaceTexture() {
+  if (_realFaceTex) return _realFaceTex;
+  const t = new THREE.TextureLoader().load('assets/avatar/face.jpg');
+  t.wrapS = THREE.ClampToEdgeWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  _realFaceTex = t;
+  return _realFaceTex;
+}
+
+function makeRealUserHeadGeometry() {
   const rings = [
-    [-0.130, 0.042, 0.044, -0.032],
-    [-0.106, 0.074, 0.078, -0.018],
-    [-0.076, 0.089, 0.094, -0.011],
-    [-0.042, 0.095, 0.101, -0.008],
-    [0.0, 0.097, 0.103, -0.004],
-    [0.042, 0.096, 0.102, 0.0],
-    [0.088, 0.088, 0.092, 0.002],
-    [0.126, 0.034, 0.038, 0.0],
+    [-0.132, 0.044, 0.046, -0.028],
+    [-0.118, 0.058, 0.062, -0.021],
+    [-0.105, 0.070, 0.074, -0.015],
+    [-0.090, 0.078, 0.082, -0.012],
+    [-0.072, 0.085, 0.089, -0.010],
+    [-0.052, 0.090, 0.095, -0.008],
+    [-0.032, 0.093, 0.099, -0.006],
+    [-0.012, 0.095, 0.101, -0.004],
+    [0.008, 0.096, 0.102, -0.002],
+    [0.028, 0.096, 0.102, -0.001],
+    [0.048, 0.095, 0.101, 0.0],
+    [0.068, 0.092, 0.098, 0.001],
+    [0.088, 0.086, 0.091, 0.002],
+    [0.106, 0.072, 0.077, 0.002],
+    [0.120, 0.050, 0.054, 0.0],
+    [0.128, 0.024, 0.028, 0.0],
   ];
-  const segments = 32;
-  const roundness = 0.86;
+
+  // Subdivide ring bands cleanly (30 horizontal rings x 48 angular segments) for smooth 3D nose/brow/lip sculpting
+  const denseRings = [];
+  for (let i = 0; i < rings.length - 1; i++) {
+    const a = rings[i];
+    const b = rings[i + 1];
+    denseRings.push(a);
+    denseRings.push([
+      (a[0] + b[0]) * 0.5,
+      (a[1] + b[1]) * 0.5,
+      (a[2] + b[2]) * 0.5,
+      (a[3] + b[3]) * 0.5,
+    ]);
+  }
+  denseRings.push(rings[rings.length - 1]);
+
+  const segments = 48;
+  const roundness = 0.87;
   const points = [];
   const uv = [];
   const indices = [];
-  const power = (v) => Math.sign(v) * Math.pow(Math.abs(v), roundness);
+  const power = (val) => Math.sign(val) * Math.pow(Math.abs(val), roundness);
+  const clamp = (val, lo, hi) => (val < lo ? lo : val > hi ? hi : val);
+  const smooth = (edge0, edge1, x) => {
+    const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
 
-  rings.forEach(([y, width, depth, offset = 0], row) => {
-    const v = Math.max(0, Math.min(1, (y + 0.13) / 0.256));
+  denseRings.forEach(([y, width, depth, offset = 0], row) => {
+    // Exact vertical registration against face.jpg (chin=-0.105 -> v=0.1654, hairline=+0.095 -> v=0.8278)
+    const vRaw = 0.1654 + ((y - (-0.105)) / 0.200) * (0.8278 - 0.1654);
+    const v = clamp(vRaw, 0.04, 0.96);
+
     for (let column = 0; column <= segments; column++) {
-      const u = column / segments;
-      const angle = u * Math.PI * 2 + Math.PI * 0.5;
-      points.push(power(Math.cos(angle)) * width, y, offset + power(Math.sin(angle)) * depth);
+      const frac = column / segments;
+      const angle = frac * Math.PI * 2 + Math.PI * 0.5;
+      let px = power(Math.cos(angle)) * width;
+      const py = y;
+      let pz = offset + power(Math.sin(angle)) * depth;
+
+      // Sculpt anatomically registered 3D facial relief on front hemisphere (pz < 0)
+      if (pz < 0) {
+        const frontW = clamp(-pz / Math.max(0.02, depth), 0, 1);
+
+        // Nose bridge + softly rounded nasal tip & alar wings aligned to face.jpg (eyes=+0.0334, tip=-0.0007)
+        const noseBridge =
+          -0.0145 *
+          Math.exp(-Math.pow(px / 0.013, 2)) *
+          smooth(-0.012, 0.003, py) *
+          (1 - smooth(0.022, 0.042, py));
+        const noseTip = -0.0085 * Math.exp(-Math.pow(px / 0.014, 2) - Math.pow((py + 0.002) / 0.014, 2));
+        const alarFlare =
+          -0.0035 *
+          (Math.exp(-Math.pow((px - 0.014) / 0.009, 2)) + Math.exp(-Math.pow((px + 0.014) / 0.009, 2))) *
+          Math.exp(-Math.pow((py + 0.005) / 0.011, 2));
+
+        // Gentle brow ridge above eyes (+0.046) & natural orbital socket recess at eye centers (+-0.0415, +0.033)
+        const browRidge = -0.0038 * Math.exp(-Math.pow(px / 0.068, 2) - Math.pow((py - 0.046) / 0.011, 2));
+        const eyeSocket =
+          0.0032 *
+          (Math.exp(-Math.pow((px - 0.0415) / 0.018, 2)) + Math.exp(-Math.pow((px + 0.0415) / 0.018, 2))) *
+          Math.exp(-Math.pow((py - 0.033) / 0.014, 2));
+
+        // Fuller cheek contour & soft mouth/chin projection aligned to mouth (-0.0405) & chin (-0.092)
+        const cheekPush =
+          -0.0042 *
+          (Math.exp(-Math.pow((px - 0.044) / 0.026, 2)) + Math.exp(-Math.pow((px + 0.044) / 0.026, 2))) *
+          Math.exp(-Math.pow((py - 0.004) / 0.026, 2));
+        const lipPush = -0.0042 * Math.exp(-Math.pow(px / 0.024, 2) - Math.pow((py + 0.0405) / 0.012, 2));
+        const chinPush = -0.0035 * Math.exp(-Math.pow(px / 0.026, 2) - Math.pow((py + 0.090) / 0.018, 2));
+
+        pz += frontW * (noseBridge + noseTip + alarFlare + browRidge + eyeSocket + cheekPush + lipPush + chinPush);
+      }
+
+      // Non-mirrored 1:1 planar facial projection: character left (-X) maps to right side of photo (u > 0.5)
+      // Back hemisphere (frac < 0.25 or > 0.75) slides strictly into outer uniform skin margins (<0.15 or >0.85)
+      let u;
+      if (frac >= 0.25 && frac <= 0.75) {
+        u = clamp(0.5 - px * 3.567, 0.04, 0.96);
+      } else if (frac < 0.25) {
+        const edgeU = clamp(0.5 + width * 3.567, 0.78, 0.92);
+        const t = 1 - frac / 0.25;
+        u = edgeU + (0.96 - edgeU) * t;
+      } else {
+        const edgeU = clamp(0.5 - width * 3.567, 0.08, 0.22);
+        const t = (frac - 0.75) / 0.25;
+        u = edgeU + (0.04 - edgeU) * t;
+      }
+
+      points.push(px, py, pz);
       uv.push(u, v);
+
       if (row && column) {
         const i = points.length / 3 - 1;
         const j = i - segments - 1;
@@ -708,86 +632,83 @@ function buildUserProtagonist3D() {
   root.add(rig);
 
   const geos = getHumanGeometries();
-  const clothTex = getClothTexture();
-  const shirtTex = getBotanicalShirtTexture();
-  const denimTex = getDenimTexture();
-  const faceTex = getPortraitFaceTexture();
+  const shirtTex = getRealUserShirtTexture();
+  const denimTex = getRealUserJeansTexture();
+  const hairTex = getRealUserHairTexture();
+  const faceTex = getRealUserFaceTexture();
   const shadeTex = getShadeTexture();
 
+  // Relaxed torso/sleeve/denim build matched closely to user full-body stance
   const campTorsoGeo = makeProfileGeometry([
-    [-0.068, 0.194, 0.144], [-0.04, 0.196, 0.146], [0.002, 0.19, 0.136],
-    [0.055, 0.192, 0.136], [0.14, 0.182, 0.123], [0.24, 0.189, 0.132],
-    [0.355, 0.208, 0.14], [0.418, 0.228, 0.128], [0.456, 0.212, 0.118],
-    [0.484, 0.165, 0.10], [0.512, 0.088, 0.08],
+    [-0.068, 0.198, 0.148], [-0.04, 0.200, 0.150], [0.002, 0.195, 0.140],
+    [0.055, 0.197, 0.140], [0.14, 0.187, 0.127], [0.24, 0.193, 0.135],
+    [0.355, 0.212, 0.143], [0.418, 0.232, 0.131], [0.456, 0.214, 0.120],
+    [0.484, 0.166, 0.102], [0.512, 0.088, 0.08],
   ]);
   const shortSleeveGeo = makeProfileGeometry([
-    [-0.202, 0.072, 0.072], [-0.182, 0.075, 0.075], [-0.115, 0.076, 0.078],
-    [-0.045, 0.074, 0.078], [0, 0.065, 0.062], [0.032, 0.044, 0.044], [0.042, 0, 0],
+    [-0.202, 0.074, 0.074], [-0.182, 0.077, 0.077], [-0.115, 0.078, 0.080],
+    [-0.045, 0.076, 0.080], [0, 0.066, 0.064], [0.032, 0.044, 0.044], [0.042, 0, 0],
   ]);
   const relaxedThighGeo = makeProfileGeometry([
-    [-0.442, 0.084, 0.086], [-0.40, 0.086, 0.09], [-0.34, 0.088, 0.092],
-    [-0.25, 0.094, 0.1], [-0.115, 0.102, 0.11], [0.021, 0.094, 0.102],
+    [-0.442, 0.086, 0.088], [-0.40, 0.088, 0.092], [-0.34, 0.090, 0.094],
+    [-0.25, 0.096, 0.102], [-0.115, 0.105, 0.113], [0.021, 0.096, 0.104],
   ]);
   const relaxedShinGeo = makeProfileGeometry([
-    [-0.39, 0.074, 0.075], [-0.355, 0.075, 0.077], [-0.31, 0.074, 0.075],
-    [-0.18, 0.078, 0.081], [-0.08, 0.079, 0.081], [0.007, 0.078, 0.083], [0.03, 0.072, 0.072],
+    [-0.39, 0.076, 0.077], [-0.355, 0.077, 0.079], [-0.31, 0.076, 0.077],
+    [-0.18, 0.080, 0.083], [-0.08, 0.081, 0.083], [0.007, 0.080, 0.085], [0.03, 0.074, 0.074],
   ]);
-  const portraitHeadGeo = makePortraitHeadGeometry();
+  const portraitHeadGeo = makeRealUserHeadGeometry();
 
-  // Contoured back-and-sides hair shell leaving open forehead
+  // Contoured back-and-sides hair shell hugged naturally to skull crown
   const sculptedHairGeo = makeProfileGeometry([
-    [-0.066, 0.076, 0.045, 0.048],
-    [-0.015, 0.097, 0.072, 0.028],
-    [0.038, 0.104, 0.095, 0.006],
-    [0.076, 0.109, 0.105, -0.004],
-    [0.112, 0.102, 0.10, -0.006],
-    [0.142, 0.074, 0.074, -0.012],
-    [0.156, 0, 0, -0.004],
+    [-0.064, 0.076, 0.046, 0.050],
+    [-0.015, 0.096, 0.072, 0.032],
+    [0.038, 0.100, 0.093, 0.016],
+    [0.076, 0.101, 0.100, 0.006],
+    [0.106, 0.090, 0.092, 0.004],
+    [0.128, 0.062, 0.064, 0.0],
+    [0.136, 0, 0, 0.002],
   ]);
 
   const matShirt = new THREE.MeshStandardMaterial({
     map: shirtTex,
-    roughness: 0.85,
+    roughness: 0.86,
     metalness: 0.02,
   });
   const matDenim = new THREE.MeshStandardMaterial({
-    map: denimTex || clothTex,
-    color: 0xdbe3eb,
+    map: denimTex,
+    color: 0xffffff,
     roughness: 0.88,
     metalness: 0.02,
   });
+  // Exact matched daylight skin (#c37053) + emissiveMap on face so features stay vibrant even shaded
   const matSkin = new THREE.MeshStandardMaterial({
-    color: 0xc48d6d,
-    emissive: 0x3b2218,
-    emissiveIntensity: 0.12,
+    color: 0xc37053,
+    emissive: 0xc37053,
+    emissiveIntensity: 0.24,
     roughness: 0.68,
     metalness: 0.02,
   });
   const matFace = new THREE.MeshStandardMaterial({
     map: faceTex,
-    emissive: 0x3b2218,
-    emissiveIntensity: 0.14,
-    roughness: 0.65,
+    emissive: 0xffffff,
+    emissiveMap: faceTex,
+    emissiveIntensity: 0.24,
+    roughness: 0.66,
     metalness: 0.02,
   });
-  const matHair = new THREE.MeshStandardMaterial({ color: 0x151316, roughness: 0.76, metalness: 0.05 });
-  const matWhite = new THREE.MeshStandardMaterial({ color: 0xded6ca, roughness: 0.5, metalness: 0.02 });
-  const matIris = new THREE.MeshStandardMaterial({ color: 0x1b110b, roughness: 0.16, metalness: 0.08 });
-  const matBoot = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.76, metalness: 0.04 });
+  const matHair = new THREE.MeshStandardMaterial({
+    map: hairTex,
+    color: 0xffffff,
+    emissive: 0x161418,
+    emissiveIntensity: 0.14,
+    roughness: 0.78,
+    metalness: 0.04,
+  });
+  const matBoot = new THREE.MeshStandardMaterial({ color: 0x24272d, roughness: 0.76, metalness: 0.04 });
   const matSole = new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: 0.84, metalness: 0.02 });
   const matButton = new THREE.MeshStandardMaterial({ color: 0x2a2623, roughness: 0.4, metalness: 0.15 });
   const matGoldWire = new THREE.MeshStandardMaterial({ color: 0xdfc07a, roughness: 0.22, metalness: 0.9 });
-  const matLens = new THREE.MeshPhysicalMaterial({
-    color: 0xdbeafe,
-    emissive: 0x3b66f5,
-    emissiveIntensity: 0.24,
-    transparent: true,
-    opacity: 0.2,
-    roughness: 0.06,
-    metalness: 0.35,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
 
   const addMesh = (parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, cast = true) => {
     const m = new THREE.Mesh(geo, mat);
@@ -813,143 +734,86 @@ function buildUserProtagonist3D() {
   shadowDisk.position.set(-0.04, 0.012, 0);
   root.add(shadowDisk);
 
-  // Body & camp-collar leaf shirt
+  // Body & botanical leaf camp-collar shirt
   const body = addJoint(rig, 0, 0.92, 0);
   addMesh(body, geos.pelvis, matDenim);
   addMesh(body, campTorsoGeo, matShirt);
 
-  // Neck & smooth open V-neck skin transition
-  addMesh(body, geos.sphere, matSkin, 0, 0.538, -0.006, 0.068, 0.104, 0.072);
-  const vNeckShape = new THREE.Shape([
-    new THREE.Vector2(-0.042, 0.044),
-    new THREE.Vector2(0.042, 0.044),
-    new THREE.Vector2(0, -0.046),
-  ]);
-  const vNeckMat = matSkin.clone();
-  vNeckMat.side = THREE.DoubleSide;
-  const vNeck = new THREE.Mesh(new THREE.ShapeGeometry(vNeckShape), vNeckMat);
-  vNeck.position.set(0, 0.465, -0.119);
-  vNeck.rotation.set(0.32, 0, 0);
-  body.add(vNeck);
+  // Solid seamless neck + upper-chest V-neck skin volume (zero hollow gap at 3/4 angles)
+  addMesh(body, geos.sphere, matSkin, 0, 0.532, -0.004, 0.074, 0.108, 0.076);
+  addMesh(body, geos.sphere, matSkin, 0, 0.478, -0.046, 0.072, 0.064, 0.074, false);
 
-  // Flush folded Cuban camp collar (wraps smoothly around neck base and lies flat against chest)
+  // Flush folded Cuban camp collar hugged tightly onto shoulders + shirt chest
   const backCollar = addMesh(
     body,
-    new THREE.TorusGeometry(0.086, 0.016, 6, 16, Math.PI * 1.15),
+    new THREE.TorusGeometry(0.078, 0.018, 6, 16, Math.PI * 1.32),
     matShirt,
     0,
-    0.506,
+    0.496,
     0.004,
     1,
     1,
-    1,
-    false
+    0.96
   );
-  backCollar.rotation.set(Math.PI / 2, 0, -Math.PI * 0.075);
+  backCollar.rotation.set(Math.PI / 2 + 0.16, 0, -Math.PI * 0.16);
   for (const side of [-1, 1]) {
-    const lapel = addMesh(body, geos.box, matShirt, side * 0.046, 0.464, -0.098, 0.046, 0.01, 0.072, false);
-    lapel.rotation.set(0.55, side * 0.22, -side * 0.48);
+    const lapel = addMesh(body, geos.box, matShirt, side * 0.039, 0.458, -0.096, 0.048, 0.014, 0.078, false);
+    lapel.rotation.set(0.48, side * 0.28, -side * 0.42);
   }
   for (const [by, bz] of [
-    [0.37, -0.141],
-    [0.25, -0.133],
-    [0.13, -0.125],
-    [0.01, -0.138],
+    [0.37, -0.145],
+    [0.25, -0.137],
+    [0.13, -0.129],
+    [0.01, -0.142],
   ]) {
     addMesh(body, geos.sphere, matButton, 0, by, bz, 0.008, 0.008, 0.004, false);
   }
 
-  // Head & sculpted portrait features
+  // Real photo-mapped sculpted 3D head + ears (zero blocking front eye/nose boxes)
   const head = addJoint(body, 0, 0.677, -0.006);
   addMesh(head, portraitHeadGeo, matFace);
-
-  // Sculpted 3D nose bridge, rounded tip, and nostrils
-  const bridge = addMesh(head, geos.box, matSkin, 0, -0.005, -0.101, 0.018, 0.036, 0.018, false);
-  bridge.rotation.x = 0.24;
-  addMesh(head, geos.sphere, matSkin, 0, -0.022, -0.108, 0.016, 0.013, 0.015, false);
   for (const side of [-1, 1]) {
-    addMesh(head, geos.sphere, matSkin, side * 0.013, -0.025, -0.102, 0.011, 0.009, 0.011, false);
+    addMesh(head, geos.sphere, matSkin, side * 0.095, 0.014, 0.004, 0.015, 0.032, 0.018, false);
   }
 
-  // Relaxed natural eyes with upper eyelid contours, dark brown iris, and natural brows
+  // Natural fitted layered hair revealing user forehead & hairline from face.jpg
+  addMesh(head, sculptedHairGeo, matHair, 0, 0.005, 0.008);
+  const topCrown = addMesh(head, geos.sphere, matHair, 0.004, 0.100, 0.004, 0.092, 0.032, 0.095);
+  topCrown.rotation.z = -0.06;
+  const frontWave = addMesh(head, geos.sphere, matHair, 0.016, 0.094, -0.024, 0.068, 0.020, 0.048);
+  frontWave.rotation.set(0.20, -0.22, -0.22);
+  const sideSweep = addMesh(head, geos.sphere, matHair, -0.045, 0.088, -0.016, 0.050, 0.020, 0.048);
+  sideSweep.rotation.set(0.14, 0.24, 0.26);
   for (const side of [-1, 1]) {
-    addMesh(head, geos.sphere, matWhite, side * 0.0365, 0.015, -0.095, 0.0155, 0.0068, 0.006, false);
-    addMesh(head, geos.sphere, matIris, side * 0.0365, 0.0145, -0.099, 0.0092, 0.0072, 0.005, false);
-    // Upper eyelid cover so gaze looks calm & lifelike
-    const lid = addMesh(head, geos.sphere, matSkin, side * 0.0365, 0.02, -0.096, 0.0165, 0.0055, 0.007, false);
-    lid.rotation.x = 0.25;
-    const brow = addMesh(head, geos.box, matHair, side * 0.037, 0.034, -0.098, 0.036, 0.0065, 0.008, false);
-    brow.rotation.z = -side * 0.07;
-    addMesh(head, geos.sphere, matSkin, side * 0.097, -0.011, 0.004, 0.016, 0.034, 0.019, false);
+    addMesh(head, geos.sphere, matHair, side * 0.089, 0.038, 0.012, 0.021, 0.044, 0.052);
   }
 
-  // Swept layered dark medium-short hair matching photo 2 (higher curved forehead line + angled swoop)
-  addMesh(head, sculptedHairGeo, matHair, 0, 0.006, 0.004);
-  const topCrown = addMesh(head, geos.sphere, matHair, 0.006, 0.114, -0.006, 0.096, 0.044, 0.098);
-  topCrown.rotation.z = -0.08;
-  const frontWave = addMesh(head, geos.sphere, matHair, 0.018, 0.098, -0.044, 0.082, 0.034, 0.058);
-  frontWave.rotation.set(0.28, -0.22, -0.26);
-  const sideSweep = addMesh(head, geos.sphere, matHair, -0.048, 0.086, -0.03, 0.056, 0.032, 0.058);
-  sideSweep.rotation.set(0.18, 0.28, 0.34);
+  // Subtle 3D brushed-gold glasses temple arms extending seamlessly from front frame edges in face.jpg to ears
   for (const side of [-1, 1]) {
-    addMesh(head, geos.sphere, matHair, side * 0.092, 0.036, 0.008, 0.025, 0.054, 0.058);
-  }
-
-  // Larger signature brushed-gold geometric wire-frame glasses (photo 2 proportion)
-  const glassesGrp = new THREE.Group();
-  glassesGrp.position.set(0, 0.013, -0.117);
-  head.add(glassesGrp);
-
-  const rimPts = [
-    [-0.027, 0.021, 0],
-    [0.022, 0.022, 0],
-    [0.032, 0.008, 0.003],
-    [0.029, -0.016, 0.002],
-    [0.007, -0.024, 0],
-    [-0.018, -0.021, 0],
-    [-0.029, -0.002, 0],
-  ];
-  for (const side of [-1, 1]) {
-    const cx = side * 0.039;
-    const mappedPts = rimPts.map(([rx, ry, rz]) => new THREE.Vector3(cx + side * rx, ry, rz));
-    const curve = new THREE.CatmullRomCurve3(mappedPts, true, 'catmullrom', 0.25);
-    const rimGeo = new THREE.TubeGeometry(curve, 28, 0.002, 6, true);
-    glassesGrp.add(new THREE.Mesh(rimGeo, matGoldWire));
-
-    const lensShape = new THREE.Shape(mappedPts.map((p) => new THREE.Vector2(p.x, p.y)));
-    const lensMesh = new THREE.Mesh(new THREE.ShapeGeometry(lensShape), matLens);
-    lensMesh.position.z = 0.001;
-    glassesGrp.add(lensMesh);
-
     const templeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(cx + side * 0.032, 0.009, 0.003),
-      new THREE.Vector3(side * 0.098, 0.007, 0.058),
-      new THREE.Vector3(side * 0.1, 0.003, 0.12),
+      new THREE.Vector3(side * 0.072, 0.037, -0.066),
+      new THREE.Vector3(side * 0.096, 0.033, -0.020),
+      new THREE.Vector3(side * 0.098, 0.025, 0.015),
     ]);
-    glassesGrp.add(new THREE.Mesh(new THREE.TubeGeometry(templeCurve, 10, 0.0015, 5, false), matGoldWire));
+    head.add(new THREE.Mesh(new THREE.TubeGeometry(templeCurve, 10, 0.0014, 5, false), matGoldWire));
   }
-  const noseBridge = new THREE.LineCurve3(
-    new THREE.Vector3(-0.013, 0.011, 0.001),
-    new THREE.Vector3(0.013, 0.011, 0.001)
-  );
-  glassesGrp.add(new THREE.Mesh(new THREE.TubeGeometry(noseBridge, 6, 0.0017, 5, false), matGoldWire));
 
-  // Articulated Limbs (short botanical camp sleeves smoothly fitted on shoulders, washed jeans, sneakers)
+  // Articulated Limbs (short botanical camp sleeves, washed straight jeans, dark sneakers)
   const limbs = [-1, 1].map((side) => {
-    const shoulder = addJoint(body, side * 0.205, 0.415, 0);
+    const shoulder = addJoint(body, side * 0.209, 0.415, 0);
     addMesh(shoulder, shortSleeveGeo, matShirt);
-    addMesh(shoulder, geos.sphere, matSkin, 0, -0.221, 0, 0.052, 0.088, 0.055);
+    addMesh(shoulder, geos.sphere, matSkin, 0, -0.221, 0, 0.053, 0.088, 0.056);
 
     const elbow = addJoint(shoulder, 0, -0.248, 0);
     addMesh(elbow, geos.forearm, matSkin);
     addMesh(elbow, geos.sphere, matSkin, 0, -0.272, -0.007, 0.036, 0.072, 0.046);
     addMesh(elbow, geos.sphere, matSkin, -side * 0.023, -0.254, -0.043, 0.018, 0.038, 0.019);
 
-    const hip = addJoint(rig, side * 0.093, 0.917, 0);
+    const hip = addJoint(rig, side * 0.095, 0.917, 0);
     addMesh(hip, relaxedThighGeo, matDenim);
 
     const knee = addJoint(hip, 0, -0.427, 0);
-    addMesh(knee, geos.sphere, matDenim, 0, 0, 0, 0.08, 0.082, 0.082);
+    addMesh(knee, geos.sphere, matDenim, 0, 0, 0, 0.082, 0.084, 0.084);
     addMesh(knee, relaxedShinGeo, matDenim);
 
     const ankle = addJoint(knee, 0, -0.41, 0);
@@ -963,7 +827,7 @@ function buildUserProtagonist3D() {
   for (const l of limbs) {
     l.shoulder.rotation.z = l.side * 0.115;
     l.elbow.rotation.x = 0.12;
-    _ikTarget.set(l.side * 0.093, 0.079, 0);
+    _ikTarget.set(l.side * 0.095, 0.079, 0);
     solveTwoBoneIK(l.hip, l.knee, l.ankle, _ikTarget, _ikKnees, 0.427, 0.41);
   }
 
