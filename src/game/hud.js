@@ -1,4 +1,4 @@
-import { LANDMARKS, ROADS, BUILDINGS, STREET_VIEW_NODES } from '../map/nsutWorld.js';
+import { BUILDINGS, LANDMARKS, OSM_PATHS, OSM_PITCHES, OSM_ROADS, ROADS, STREET_VIEW_NODES } from '../map/nsutWorld.js';
 import { clamp, distanceMeters } from '../map/geoMath.js';
 
 export class HudManager {
@@ -206,25 +206,61 @@ export class HudManager {
     ctx.scale(scale, scale);
     ctx.translate(-player.x, -player.y);
 
-    // Roads on radar
+    // Real OSM Pitches / Track / Water
+    for (const feat of OSM_PITCHES) {
+      ctx.beginPath();
+      for (const ring of feat.worldRings) {
+        ring.forEach(([rx, ry], idx) => (idx === 0 ? ctx.moveTo(rx, ry) : ctx.lineTo(rx, ry)));
+        ctx.closePath();
+      }
+      ctx.fillStyle =
+        feat.k === 'water'
+          ? 'rgba(56, 189, 248, 0.45)'
+          : feat.k === 'track'
+          ? 'rgba(180, 95, 74, 0.45)'
+          : feat.k === 'pitch'
+          ? 'rgba(34, 197, 94, 0.25)'
+          : 'rgba(34, 197, 94, 0.14)';
+      ctx.fill('evenodd');
+    }
+
+    // Real OSM Walkways & Roads on radar
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const pth of OSM_PATHS) {
+      ctx.beginPath();
+      pth.pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = 'rgba(205, 180, 155, 0.35)';
+      ctx.lineWidth = pth.width;
+      ctx.stroke();
+    }
+    for (const road of OSM_ROADS) {
+      ctx.beginPath();
+      road.pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = Math.max(2.5, road.width);
+      ctx.stroke();
+    }
     for (const road of ROADS) {
       ctx.beginPath();
       road.pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.strokeStyle = road.isCampus ? '#334155' : '#475569';
-      ctx.lineWidth = road.width * 1.15;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      ctx.lineWidth = road.width * 1.1;
       ctx.stroke();
     }
 
-    // Buildings on radar
+    // Exact OSM Building Polygons on radar (preserving courtyards!)
     for (const b of BUILDINGS) {
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate(b.angle);
+      ctx.beginPath();
+      for (const ring of b.worldRings) {
+        ring.forEach(([bx, by], idx) => (idx === 0 ? ctx.moveTo(bx, by) : ctx.lineTo(bx, by)));
+        ctx.closePath();
+      }
       ctx.fillStyle = '#1e293b';
-      ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-      ctx.restore();
+      ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
     }
 
     // Vehicles on radar
@@ -352,28 +388,61 @@ export class HudManager {
     ctx.translate(w / 2, h / 2);
     ctx.scale(scale, scale);
 
-    // Roads
+    // Pitches & Fields
+    for (const feat of OSM_PITCHES) {
+      ctx.beginPath();
+      for (const ring of feat.worldRings) {
+        ring.forEach(([rx, ry], idx) => (idx === 0 ? ctx.moveTo(rx, ry) : ctx.lineTo(rx, ry)));
+        ctx.closePath();
+      }
+      ctx.fillStyle =
+        feat.k === 'water'
+          ? 'rgba(56, 189, 248, 0.45)'
+          : feat.k === 'track'
+          ? 'rgba(180, 95, 74, 0.45)'
+          : feat.k === 'pitch'
+          ? 'rgba(34, 197, 94, 0.25)'
+          : 'rgba(34, 197, 94, 0.14)';
+      ctx.fill('evenodd');
+    }
+
+    // Paths & Roads
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const pth of OSM_PATHS) {
+      ctx.beginPath();
+      pth.pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = 'rgba(205, 180, 155, 0.36)';
+      ctx.lineWidth = pth.width;
+      ctx.stroke();
+    }
+    for (const road of OSM_ROADS) {
+      ctx.beginPath();
+      road.pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = Math.max(2.6, road.width);
+      ctx.stroke();
+    }
     for (const road of ROADS) {
       ctx.beginPath();
       road.pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.strokeStyle = road.isCampus ? '#334155' : '#475569';
       ctx.lineWidth = road.width * 1.1;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
       ctx.stroke();
     }
 
-    // Buildings
+    // Buildings (Exact OSM Polygons)
     for (const b of BUILDINGS) {
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate(b.angle);
+      ctx.beginPath();
+      for (const ring of b.worldRings) {
+        ring.forEach(([bx, by], idx) => (idx === 0 ? ctx.moveTo(bx, by) : ctx.lineTo(bx, by)));
+        ctx.closePath();
+      }
       ctx.fillStyle = '#1e293b';
+      ctx.fill('evenodd');
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 1.2;
-      ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-      ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
-      ctx.restore();
+      ctx.stroke();
     }
 
     // Landmarks

@@ -35,9 +35,9 @@ const missionManager = new MissionManager();
 const hud = new HudManager();
 
 const CAMERA_MODES = [
-  { id: 'chase', label: 'CAM: CHASE 3D', distWalk: 7.2, heightWalk: 3.2, distDrive: 10.6, heightDrive: 4.3, lookUp: 1.4 },
-  { id: 'first', label: 'CAM: 1ST PERSON', distWalk: 0.15, heightWalk: 1.68, distDrive: 0.55, heightDrive: 1.48, lookUp: 1.68 },
-  { id: 'low', label: 'CAM: ACTION LOW', distWalk: 5.0, heightWalk: 2.2, distDrive: 7.6, heightDrive: 2.8, lookUp: 1.1 },
+  { id: 'chase', label: 'CAM: CHASE 3D', distWalk: 4.35, heightWalk: 2.38, distDrive: 10.6, heightDrive: 4.3, lookUp: 1.48 },
+  { id: 'first', label: 'CAM: 1ST PERSON', distWalk: 0.14, heightWalk: 1.65, distDrive: 0.55, heightDrive: 1.48, lookUp: 1.65 },
+  { id: 'low', label: 'CAM: ACTION LOW', distWalk: 3.6, heightWalk: 1.95, distDrive: 7.6, heightDrive: 2.8, lookUp: 1.15 },
   { id: 'sky', label: 'CAM: TACTICAL HIGH', distWalk: 18, heightWalk: 16, distDrive: 24, heightDrive: 20, lookUp: 0.8 },
 ];
 
@@ -59,16 +59,19 @@ const state = {
   trackHalfVisited: false,
 };
 
-const mainGate = LANDMARKS.find((l) => l.id === 'main_gate') || LANDMARKS[0];
+const MAIN_GATE_SPAWN = latLngToMeters(28.608455, 77.035165);
+const MAIN_GATE_CAR_SPAWN = latLngToMeters(28.608505, 77.03533);
+const MAIN_GATE_HEADING = -0.288;
 
 const player = {
-  x: mainGate.x,
-  y: mainGate.y,
+  x: MAIN_GATE_SPAWN.x,
+  y: MAIN_GATE_SPAWN.y,
   z: 0,
+  groundY: 0.08,
   vz: 0,
   vx: 0,
   vy: 0,
-  angle: -0.32,
+  angle: MAIN_GATE_HEADING,
   hp: 100,
   stamina: 100,
   vehicle: null,
@@ -76,21 +79,21 @@ const player = {
 };
 
 const cameraCtrl = {
-  yaw: -0.32,
+  yaw: MAIN_GATE_HEADING,
   pitchOffset: 0,
   zoomOffset: 0,
   dragging: false,
   lastMouseX: 0,
   lastMouseY: 0,
   manualOrbitTimer: 0,
-  focusX: mainGate.x,
-  focusZ: mainGate.y,
-  camX: mainGate.x - 10,
-  camY: 6,
-  camZ: mainGate.y + 3,
-  lookX: mainGate.x,
-  lookY: 1.4,
-  lookZ: mainGate.y,
+  focusX: MAIN_GATE_SPAWN.x,
+  focusZ: MAIN_GATE_SPAWN.y,
+  camX: MAIN_GATE_SPAWN.x - Math.cos(MAIN_GATE_HEADING) * 4.35,
+  camY: 2.5,
+  camZ: MAIN_GATE_SPAWN.y - Math.sin(MAIN_GATE_HEADING) * 4.35,
+  lookX: MAIN_GATE_SPAWN.x,
+  lookY: 1.56,
+  lookZ: MAIN_GATE_SPAWN.y,
   shake: 0,
 };
 
@@ -106,6 +109,7 @@ const streetView = new StreetViewController({
   onSdkPositionSync: (wx, wy) => {
     player.x = wx;
     player.y = wy;
+    player.groundY = world3d.getGroundHeight(wx, wy, player.groundY || 0);
     if (player.vehicle) {
       player.vehicle.x = wx;
       player.vehicle.y = wy;
@@ -323,25 +327,35 @@ document.getElementById('btn-start-game').addEventListener('click', () => {
 function startGame() {
   entities.spawnInitialWorld();
 
-  // Spawn Main Character at NSUT Main Gate entrance looking straight through the brick archway down Palm Avenue,
-  // with the starter ride parked cleanly alongside the right curb within immediate [F] reach!
-  const carPos = { x: mainGate.x - 1.2, y: mainGate.y + 2.4 };
-  const starter = createVehicle(state.starterRide, carPos.x, carPos.y, -0.22, {
-    driver: null,
-  });
+  // Spawn Main Character just outside NSUT Main Gate curved fountain wall looking straight down the entrance drive,
+  // with the starter ride parked cleanly on the driveway just ahead within immediate [F] reach!
+  const starter = createVehicle(
+    state.starterRide,
+    MAIN_GATE_CAR_SPAWN.x,
+    MAIN_GATE_CAR_SPAWN.y,
+    MAIN_GATE_HEADING,
+    { driver: null }
+  );
   entities.vehicles.unshift(starter);
 
   player.vehicle = null;
-  player.x = mainGate.x - 5.2;
-  player.y = mainGate.y - 0.8;
+  player.x = MAIN_GATE_SPAWN.x;
+  player.y = MAIN_GATE_SPAWN.y;
   player.z = 0;
   player.vz = 0;
-  player.angle = -0.22;
+  player.groundY = world3d.getGroundHeight(player.x, player.y, 0);
+  player.angle = MAIN_GATE_HEADING;
   player.hp = 100;
 
-  cameraCtrl.yaw = -0.22;
+  cameraCtrl.yaw = MAIN_GATE_HEADING;
   cameraCtrl.focusX = player.x;
   cameraCtrl.focusZ = player.y;
+  cameraCtrl.camX = player.x - Math.cos(MAIN_GATE_HEADING) * 4.35;
+  cameraCtrl.camZ = player.y - Math.sin(MAIN_GATE_HEADING) * 4.35;
+  cameraCtrl.camY = player.groundY + 2.38;
+  cameraCtrl.lookX = player.x;
+  cameraCtrl.lookY = player.groundY + 1.48;
+  cameraCtrl.lookZ = player.y;
 
   state.started = true;
   document.getElementById('start-overlay').classList.add('hidden');
@@ -375,6 +389,8 @@ function handleEnterExitVehicle() {
     const sideAngle = v.angle - Math.PI / 2;
     player.x = v.x + Math.cos(sideAngle) * (v.spec.width * 0.9 + 1.1);
     player.y = v.y + Math.sin(sideAngle) * (v.spec.width * 0.9 + 1.1);
+    resolveBuildingCollisions(player);
+    player.groundY = world3d.getGroundHeight(player.x, player.y, v.groundY || 0);
     player.z = 0;
     player.vz = 0;
     player.vx = v.vx * 0.25;
@@ -572,6 +588,9 @@ hud.populateLandmarkSelectors(
     }
     player.x = lm.x;
     player.y = lm.y;
+    player.z = 0;
+    player.vz = 0;
+    player.groundY = world3d.getGroundHeight(lm.x, lm.y, 0);
     player.angle = rad;
     cameraCtrl.yaw = rad;
     cameraCtrl.focusX = lm.x;
@@ -657,12 +676,14 @@ function finishBustedReset() {
     player.vehicle.driver = null;
     player.vehicle = null;
   }
-  player.x = mainGate.x + 3.2;
-  player.y = mainGate.y + 3.2;
+  player.x = MAIN_GATE_SPAWN.x;
+  player.y = MAIN_GATE_SPAWN.y;
   player.z = 0;
   player.vz = 0;
+  player.groundY = world3d.getGroundHeight(player.x, player.y, 0);
+  player.angle = MAIN_GATE_HEADING;
   player.hp = 100;
-  cameraCtrl.yaw = 0.22;
+  cameraCtrl.yaw = MAIN_GATE_HEADING;
   streetView.syncFromPlayer(player.x, player.y, player.angle, true);
 }
 
@@ -738,6 +759,9 @@ function stepOnFoot(dt) {
   player.y = clamp(player.y, WORLD_BOUNDS_METERS.minY + 4, WORLD_BOUNDS_METERS.maxY - 4);
   resolveBuildingCollisions(player);
 
+  const targetGroundY = world3d.getGroundHeight(player.x, player.y, player.groundY || 0);
+  player.groundY = (player.groundY || 0) + (targetGroundY - (player.groundY || 0)) * Math.min(1, 18 * dt);
+
   if (player.punchTimer > 0) player.punchTimer -= dt;
 }
 
@@ -783,9 +807,12 @@ function update3DCamera(dt, nowMs) {
     }
   }
 
+  const baseY = inVeh
+    ? (player.vehicle.groundY || 0) + (player.vehicle.z || 0)
+    : (player.groundY || 0) + (player.z || 0);
+
   if (mode.id === 'first') {
-    const baseZ = player.vehicle ? player.vehicle.z : player.z;
-    const eyeHeight = baseZ + (inVeh ? mode.heightDrive : mode.heightWalk);
+    const eyeHeight = baseY + (inVeh ? mode.heightDrive : mode.heightWalk);
     const fwdX = Math.cos(cameraCtrl.yaw);
     const fwdZ = Math.sin(cameraCtrl.yaw);
     const fwdOffset = inVeh ? mode.distDrive : mode.distWalk;
@@ -815,8 +842,8 @@ function update3DCamera(dt, nowMs) {
   const distBase = inVeh ? mode.distDrive + clamp(speed * 0.14, 0, 5.5) : mode.distWalk;
   const heightBase = inVeh ? mode.heightDrive + clamp(speed * 0.06, 0, 2.5) : mode.heightWalk;
 
-  const dist = Math.max(3.8, distBase + cameraCtrl.zoomOffset);
-  const height = Math.max(1.8, heightBase + cameraCtrl.pitchOffset);
+  const dist = Math.max(3.0, distBase + cameraCtrl.zoomOffset);
+  const height = Math.max(1.75, heightBase + cameraCtrl.pitchOffset);
 
   const targetFocusX = player.x + (inVeh ? player.vehicle.vx * 0.02 : 0);
   const targetFocusZ = player.y + (inVeh ? player.vehicle.vy * 0.02 : 0);
@@ -826,7 +853,7 @@ function update3DCamera(dt, nowMs) {
 
   const desiredCamX = cameraCtrl.focusX - Math.cos(cameraCtrl.yaw) * dist;
   const desiredCamZ = cameraCtrl.focusZ - Math.sin(cameraCtrl.yaw) * dist;
-  const desiredCamY = (player.vehicle ? player.vehicle.z : player.z) + height;
+  const desiredCamY = baseY + height;
 
   cameraCtrl.camX += (desiredCamX - cameraCtrl.camX) * Math.min(1, 14 * dt);
   cameraCtrl.camZ += (desiredCamZ - cameraCtrl.camZ) * Math.min(1, 14 * dt);
@@ -837,7 +864,7 @@ function update3DCamera(dt, nowMs) {
   if (cameraCtrl.shake > 0) cameraCtrl.shake = Math.max(0, cameraCtrl.shake - 20 * dt);
 
   cameraCtrl.lookX = cameraCtrl.focusX + shakeX;
-  cameraCtrl.lookY = (player.vehicle ? player.vehicle.z : player.z) + mode.lookUp + shakeY;
+  cameraCtrl.lookY = baseY + mode.lookUp + shakeY;
   cameraCtrl.lookZ = cameraCtrl.focusZ;
 }
 
@@ -937,6 +964,7 @@ function frame(now) {
 
       player.x = v.x;
       player.y = v.y;
+      player.groundY = v.groundY || 0;
       player.angle = v.angle;
 
       if (v.drifting) {

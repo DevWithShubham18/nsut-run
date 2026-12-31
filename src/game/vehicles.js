@@ -1,5 +1,5 @@
 import { clamp, normalizeAngle } from '../map/geoMath.js';
-import { BUILDINGS, STUNT_RAMPS, WORLD_BOUNDS_METERS, getSurfaceAt } from '../map/nsutWorld.js';
+import { STUNT_RAMPS, WORLD_BOUNDS_METERS, getSurfaceAt, resolveExactCollisions } from '../map/nsutWorld.js';
 
 export const VEHICLE_TYPES = {
   city_sedan: {
@@ -316,73 +316,8 @@ export function stepVehiclePhysics(v, input, dt, hooks = {}) {
 }
 
 export function resolveBuildingCollisions(entity, onCollide) {
-  const radius = entity.spec ? entity.spec.width * 0.62 : 0.45;
-  for (const b of BUILDINGS) {
-    const dx = entity.x - b.x;
-    const dy = entity.y - b.y;
-    // Broad phase
-    if (Math.abs(dx) > b.w + 15 || Math.abs(dy) > b.h + 15) continue;
-
-    const cos = Math.cos(-b.angle);
-    const sin = Math.sin(-b.angle);
-    const lx = dx * cos - dy * sin;
-    const ly = dx * sin + dy * cos;
-
-    const hw = b.w / 2;
-    const hh = b.h / 2;
-    const cx = clamp(lx, -hw, hw);
-    const cy = clamp(ly, -hh, hh);
-
-    const distX = lx - cx;
-    const distY = ly - cy;
-    const distSq = distX * distX + distY * distY;
-
-    if (distSq < radius * radius) {
-      let nx = distX;
-      let ny = distY;
-      let dist = Math.sqrt(distSq);
-
-      if (dist < 0.001) {
-        // Inside box center fallback
-        const penX = hw - Math.abs(lx);
-        const penY = hh - Math.abs(ly);
-        if (penX < penY) {
-          nx = lx >= 0 ? 1 : -1;
-          ny = 0;
-          dist = -penX;
-        } else {
-          nx = 0;
-          ny = ly >= 0 ? 1 : -1;
-          dist = -penY;
-        }
-      } else {
-        nx /= dist;
-        ny /= dist;
-      }
-
-      const overlap = radius - dist;
-      // Rotate normal back to world space
-      const wcos = Math.cos(b.angle);
-      const wsin = Math.sin(b.angle);
-      const wnx = nx * wcos - ny * wsin;
-      const wny = nx * wsin + ny * wcos;
-
-      entity.x += wnx * overlap;
-      entity.y += wny * overlap;
-
-      const vn = entity.vx * wnx + entity.vy * wny;
-      if (vn < 0) {
-        const impactSpeed = -vn;
-        entity.vx -= 1.35 * vn * wnx;
-        entity.vy -= 1.35 * vn * wny;
-        entity.vx *= 0.85;
-        entity.vy *= 0.85;
-        if (impactSpeed > 4.5 && onCollide) {
-          onCollide(entity, impactSpeed);
-        }
-      }
-    }
-  }
+  const radius = entity.spec ? entity.spec.width * 0.56 : 0.42;
+  resolveExactCollisions(entity, radius, onCollide);
 }
 
 export function renderVehicle(ctx, v, timeOfDay, nowMs) {

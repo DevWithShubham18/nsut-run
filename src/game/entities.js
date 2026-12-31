@@ -34,11 +34,11 @@ export class WorldEntities {
       { type: 'campus_cart', lat: 28.60978, lng: 77.03665, angle: -0.25, color: '#f8fafc' }, // Admin Block
       { type: 'auto_rickshaw', lat: 28.60908, lng: 77.03468, angle: -1.35 }, // Main Gate Auto Stand
       { type: 'auto_rickshaw', lat: 28.60932, lng: 77.03456, angle: -1.35 },
-      { type: 'pulsar_bike', lat: 28.61218, lng: 77.03525, angle: 0.05, color: '#ef4444' }, // Hostel 2-Wheeler Parking
-      { type: 'pulsar_bike', lat: 28.61224, lng: 77.03518, angle: 0.05, color: '#2563eb' },
-      { type: 'city_sedan', lat: 28.61172, lng: 77.03735, angle: 0.0, color: '#38bdf8' }, // APJ Complex
+      { type: 'pulsar_bike', lat: 28.61200, lng: 77.03540, angle: 0.05, color: '#ef4444' }, // Hostel 2-Wheeler Parking
+      { type: 'pulsar_bike', lat: 28.61204, lng: 77.03552, angle: 0.05, color: '#2563eb' },
+      { type: 'city_sedan', lat: 28.61170, lng: 77.03744, angle: 0.0, color: '#38bdf8' }, // APJ Complex
       { type: 'city_sedan', lat: 28.61068, lng: 77.03912, angle: 1.57, color: '#e2e8f0' }, // East Parking
-      { type: 'security_suv', lat: 28.60934, lng: 77.03532, angle: 0.2 }, // Main Gate Security
+      { type: 'security_suv', lat: 28.60862, lng: 77.03568, angle: 0.25 }, // Main Gate Security
       { type: 'campus_cart', lat: 28.60918, lng: 77.04025, angle: 1.57, color: '#fde047' }, // Sports Complex
       { type: 'gt_supercar', lat: 28.61112, lng: 77.03685, angle: 0.5, color: '#dc2626' }, // Moksha Ground
     ];

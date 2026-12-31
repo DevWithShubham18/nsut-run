@@ -1,8 +1,30 @@
 import { latLngToMeters, metersToLatLng, distanceMeters, WORLD_BOUNDS_METERS } from './geoMath.js';
+import {
+  CAMPUS_LAT0,
+  CAMPUS_LON0,
+  CTX,
+  D,
+  GROUND,
+  META,
+  PLACE_DATA,
+  WALLS,
+} from './nsutExactData.js';
 export { WORLD_BOUNDS_METERS };
 
-// Real NSUT Dwarka Sector-3 Campus Dataset
-// Traced pixel-for-pixel from z=18 & z=19 Google Maps satellite & hybrid imagery (28.6102° N, 77.0377° E)
+export const CAMPUS_ORIGIN_METERS = latLngToMeters(CAMPUS_LAT0, CAMPUS_LON0);
+
+export function campusXYToWorld(cx, cy) {
+  return {
+    x: cx + CAMPUS_ORIGIN_METERS.x,
+    y: -cy + CAMPUS_ORIGIN_METERS.y,
+  };
+}
+
+export function worldToCampusXY(wx, wy) {
+  return [wx - CAMPUS_ORIGIN_METERS.x, CAMPUS_ORIGIN_METERS.y - wy];
+}
+
+// Real NSUT Dwarka Sector-3 Campus Dataset (OSM + Exact 3D Campus Model)
 
 const rawRoads = [
   // 1. Azad Hind Fauj Marg / Mall Rd (Western Highway)
@@ -107,7 +129,7 @@ const rawRoads = [
       [28.6117, 77.0365],
       [28.61175, 77.0375], // Front of APJ Abdul Kalam Complex
       [28.6118, 77.0386], // Medical Centre
-      [28.6113, 77.0391], // Library Parking
+      [28.61112, 77.03922], // Library Parking
       [28.61062, 77.03915], // Connects back to Academic Avenue
     ],
   },
@@ -120,7 +142,7 @@ const rawRoads = [
     isCampus: true,
     points: [
       [28.6122, 77.0344],
-      [28.6122, 77.0352], // Hostel 2-Wheeler Parking
+      [28.61202, 77.03542], // Hostel 2-Wheeler Parking
       [28.6120, 77.0363], // Connects to Moksha Axis
     ],
   },
@@ -546,15 +568,295 @@ const rawBuildings = [
   },
 ];
 
-export const BUILDINGS = rawBuildings.map((b) => {
-  const pos = latLngToMeters(b.lat, b.lng);
-  return {
-    ...b,
-    x: pos.x,
-    y: pos.y,
-    angle: (b.angleDeg * Math.PI) / 180,
-  };
+const RINGS_LL = (f) =>
+  f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates[0];
+
+const FOOTPRINTS_LL = (f) =>
+  f.id === PLACE_DATA.admin.id
+    ? PLACE_DATA.wings.map((g) => g.coordinates)
+    : [RINGS_LL(f)];
+
+function projectRingWorld(ring) {
+  return ring.map(([lo, la]) => {
+    const m = latLngToMeters(la, lo);
+    return [m.x, m.y];
+  });
+}
+
+function ringBBox(rings) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const r of rings) {
+    for (const [x, y] of r) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return [minX, maxX, minY, maxY];
+}
+
+function inPoly2D(x, y, rings) {
+  let c = false;
+  for (const r of rings) {
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const a = r[i];
+      const b = r[j];
+      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) {
+        c = !c;
+      }
+    }
+  }
+  return c;
+}
+
+export const BUILDINGS = D.features.flatMap((f) => {
+  const m = META[String(f.id)] || {};
+  const name = m.name || f.properties?.name || '';
+  const height = m.height || +f.properties?.height || (+f.properties?.['building:levels'] || 3) * 3.2;
+  const footprints = FOOTPRINTS_LL(f);
+  return footprints.map((poly, idx) => {
+    const worldRings = poly.map(projectRingWorld);
+    const [minX, maxX, minY, maxY] = ringBBox(worldRings);
+    return {
+      id: footprints.length > 1 ? `${f.id}_${idx}` : String(f.id),
+      osmId: f.id,
+      name,
+      x: (minX + maxX) / 2,
+      y: (minY + maxY) / 2,
+      w: Math.max(2, maxX - minX),
+      h: Math.max(2, maxY - minY),
+      angle: 0,
+      height,
+      floors: m.floors || Math.max(1, Math.round(height / 3.2)),
+      worldRings,
+      color: '#a34c3b',
+      accent: '#ddd2bf',
+    };
+  });
 });
+
+export const OSM_ROADS = GROUND.features
+  .filter((f) => f.geometry.type === 'LineString' && f.properties.k === 'road')
+  .map((f) => ({
+    name: f.properties.name || '',
+    width: f.properties.w || 5,
+    pts: f.geometry.coordinates.map(([lo, la]) => latLngToMeters(la, lo)),
+  }));
+
+export const OSM_PATHS = GROUND.features
+  .filter((f) => f.geometry.type === 'LineString' && f.properties.k === 'path')
+  .map((f) => ({
+    width: 2.4,
+    pts: f.geometry.coordinates.map(([lo, la]) => latLngToMeters(la, lo)),
+  }));
+
+export const OSM_PITCHES = GROUND.features
+  .filter((f) => f.geometry.type === 'Polygon' && ['pitch', 'track', 'water', 'grass'].includes(f.properties.k))
+  .map((f) => ({
+    k: f.properties.k,
+    sport: f.properties.sport || '',
+    worldRings: f.geometry.coordinates.map(projectRingWorld),
+  }));
+
+// Spatial grid for exact OSM building, boundary wall, fountain basin & neighbour colliders (16m cells)
+const COLLIDER_ENTRIES = [
+  ...GROUND.features
+    .filter((f) => f.properties.k === 'water' && f.geometry.type === 'Polygon')
+    .map((f) => ({
+      rings: f.geometry.coordinates.map(projectRingWorld),
+      kind: 'water',
+    })),
+  ...D.features.flatMap((f) =>
+    FOOTPRINTS_LL(f).map((poly) => ({
+      rings: poly.map(projectRingWorld),
+      kind: 'building',
+    }))
+  ),
+  ...WALLS.features.map((f) => ({
+    rings: f.geometry.coordinates.map(projectRingWorld),
+    kind: 'wall',
+  })),
+  ...CTX.features.map((f) => ({
+    rings: RINGS_LL(f).map(projectRingWorld),
+    kind: 'context',
+  })),
+].map((entry) => ({ ...entry, bbox: ringBBox(entry.rings) }));
+
+const COLLIDER_GRID = new Map();
+for (const entry of COLLIDER_ENTRIES) {
+  const [x0, x1, y0, y1] = entry.bbox;
+  for (let gx = Math.floor((x0 - 4) / 16); gx <= Math.floor((x1 + 4) / 16); gx++) {
+    for (let gy = Math.floor((y0 - 4) / 16); gy <= Math.floor((y1 + 4) / 16); gy++) {
+      const key = `${gx},${gy}`;
+      if (!COLLIDER_GRID.has(key)) COLLIDER_GRID.set(key, []);
+      COLLIDER_GRID.get(key).push(entry);
+    }
+  }
+}
+
+const OBSTACLE_GRID = new Map();
+let groundHeightHook = null;
+
+export function registerCampusRuntime({ obstaclesLocal = [], getGroundHeightLocal = null } = {}) {
+  OBSTACLE_GRID.clear();
+  for (const obs of obstaclesLocal) {
+    const [cx, cy, r = 0.25, dx = 0, dy = 0] = obs;
+    const wCenter = campusXYToWorld(cx, cy);
+    // Note: worldY = -cy + originY -> dy in world flips sign!
+    const wdx = dx;
+    const wdy = -dy;
+    const item = { x: wCenter.x, y: wCenter.y, r, dx: wdx, dy: wdy };
+    const span = Math.max(Math.abs(wdx), Math.abs(wdy)) + r + 1;
+    for (let gx = Math.floor((item.x - span) / 16); gx <= Math.floor((item.x + span) / 16); gx++) {
+      for (let gy = Math.floor((item.y - span) / 16); gy <= Math.floor((item.y + span) / 16); gy++) {
+        const key = `${gx},${gy}`;
+        if (!OBSTACLE_GRID.has(key)) OBSTACLE_GRID.set(key, []);
+        OBSTACLE_GRID.get(key).push(item);
+      }
+    }
+  }
+  groundHeightHook = getGroundHeightLocal;
+}
+
+export function getCampusGroundHeight(wx, wy, currentFoot = 0) {
+  if (!groundHeightHook) return 0.08;
+  const [cx, cy] = worldToCampusXY(wx, wy);
+  return groundHeightHook(cx, cy, currentFoot);
+}
+
+export function resolveExactCollisions(entity, radius, onCollide) {
+  const gx = Math.floor(entity.x / 16);
+  const gy = Math.floor(entity.y / 16);
+  const tested = new Set();
+
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oy = -1; oy <= 1; oy++) {
+      const list = COLLIDER_GRID.get(`${gx + ox},${gy + oy}`);
+      if (!list) continue;
+      for (const entry of list) {
+        if (tested.has(entry)) continue;
+        tested.add(entry);
+        const [bx0, bx1, by0, by1] = entry.bbox;
+        if (
+          entity.x < bx0 - radius ||
+          entity.x > bx1 + radius ||
+          entity.y < by0 - radius ||
+          entity.y > by1 + radius
+        ) {
+          continue;
+        }
+
+        const inside = inPoly2D(entity.x, entity.y, entry.rings);
+        let bestDistSq = Infinity;
+        let bestCx = entity.x;
+        let bestCy = entity.y;
+
+        for (const ring of entry.rings) {
+          for (let i = 1; i < ring.length; i++) {
+            const a = ring[i - 1];
+            const b = ring[i];
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const lenSq = dx * dx + dy * dy;
+            const t = lenSq > 0 ? Math.max(0, Math.min(1, ((entity.x - a[0]) * dx + (entity.y - a[1]) * dy) / lenSq)) : 0;
+            const cx = a[0] + t * dx;
+            const cy = a[1] + t * dy;
+            const dSq = (entity.x - cx) ** 2 + (entity.y - cy) ** 2;
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestCx = cx;
+              bestCy = cy;
+            }
+          }
+        }
+
+        const dist = Math.sqrt(bestDistSq);
+        if (inside || dist < radius) {
+          let nx = 0;
+          let ny = 0;
+          let overlap = 0;
+          if (dist < 0.0005) {
+            const midX = (bx0 + bx1) / 2;
+            const midY = (by0 + by1) / 2;
+            const vx = entity.x - midX;
+            const vy = entity.y - midY;
+            const vl = Math.hypot(vx, vy) || 1;
+            nx = vx / vl;
+            ny = vy / vl;
+            overlap = radius;
+          } else if (inside) {
+            nx = (bestCx - entity.x) / dist;
+            ny = (bestCy - entity.y) / dist;
+            overlap = Math.min(2.5, dist + radius);
+          } else {
+            nx = (entity.x - bestCx) / dist;
+            ny = (entity.y - bestCy) / dist;
+            overlap = radius - dist;
+          }
+
+          entity.x += nx * overlap;
+          entity.y += ny * overlap;
+
+          const vn = entity.vx * nx + entity.vy * ny;
+          if (vn < 0) {
+            const impactSpeed = -vn;
+            entity.vx -= 1.32 * vn * nx;
+            entity.vy -= 1.32 * vn * ny;
+            entity.vx *= 0.86;
+            entity.vy *= 0.86;
+            if (impactSpeed > 4.5 && onCollide) onCollide(entity, impactSpeed);
+          }
+        }
+      }
+    }
+  }
+
+  // Static obstacles (gate piers, pillars, fountain benches, lamp posts, planters)
+  const testedObs = new Set();
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oy = -1; oy <= 1; oy++) {
+      const obsList = OBSTACLE_GRID.get(`${gx + ox},${gy + oy}`);
+      if (!obsList) continue;
+      for (const o of obsList) {
+        if (testedObs.has(o)) continue;
+        testedObs.add(o);
+        const effR = o.r + radius * (o.r <= 0.14 ? 0.58 : 0.82);
+        const ax = o.x - o.dx;
+        const ay = o.y - o.dy;
+        const bx = o.x + o.dx;
+        const by = o.y + o.dy;
+        const sdx = bx - ax;
+        const sdy = by - ay;
+        const lenSq = sdx * sdx + sdy * sdy;
+        const t = lenSq > 0 ? Math.max(0, Math.min(1, ((entity.x - ax) * sdx + (entity.y - ay) * sdy) / lenSq)) : 0;
+        const cx = ax + t * sdx;
+        const cy = ay + t * sdy;
+        const dx = entity.x - cx;
+        const dy = entity.y - cy;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < effR * effR) {
+          const dist = Math.sqrt(distSq) || 0.001;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = effR - dist;
+          entity.x += nx * overlap;
+          entity.y += ny * overlap;
+          const vn = entity.vx * nx + entity.vy * ny;
+          if (vn < 0) {
+            entity.vx -= 1.2 * vn * nx;
+            entity.vy -= 1.2 * vn * ny;
+            entity.vx *= 0.9;
+            entity.vy *= 0.9;
+          }
+        }
+      }
+    }
+  }
+}
 
 // Open Playable Zones & Stunt / Track Areas
 export const ZONES = [
@@ -562,9 +864,9 @@ export const ZONES = [
     id: 'moksha_ground',
     name: 'Moksha Ground',
     type: 'dirt',
-    ...latLngToMeters(28.61105, 77.03705),
-    rx: 42,
-    ry: 32,
+    ...latLngToMeters(28.61105, 77.03685),
+    rx: 40,
+    ry: 30,
     color: 'rgba(234, 179, 8, 0.14)',
     stroke: 'rgba(234, 179, 8, 0.45)',
   },
@@ -572,9 +874,9 @@ export const ZONES = [
     id: 'nescii_lawn',
     name: 'Nescii Lawn & Nescafe',
     type: 'grass',
-    ...latLngToMeters(28.61015, 77.03615),
-    rx: 32,
-    ry: 24,
+    ...latLngToMeters(28.61013, 77.03645),
+    rx: 28,
+    ry: 22,
     color: 'rgba(34, 197, 94, 0.14)',
     stroke: 'rgba(34, 197, 94, 0.4)',
   },
@@ -582,9 +884,9 @@ export const ZONES = [
     id: 'central_fountain',
     name: 'Central Fountain Plaza',
     type: 'plaza',
-    ...latLngToMeters(28.61013, 77.03784),
-    rx: 16,
-    ry: 16,
+    ...latLngToMeters(28.61006, 77.03797),
+    rx: 15,
+    ry: 15,
     color: 'rgba(56, 189, 248, 0.16)',
     stroke: 'rgba(56, 189, 248, 0.55)',
   },
@@ -592,7 +894,7 @@ export const ZONES = [
     id: 'cricket_field',
     name: 'NSUT Cricket Field',
     type: 'grass',
-    ...latLngToMeters(28.61035, 77.04105),
+    ...latLngToMeters(28.61045, 77.04085),
     rx: 56,
     ry: 52,
     color: 'rgba(16, 185, 129, 0.12)',
@@ -611,16 +913,16 @@ export const ZONES = [
 ];
 
 export const STUNT_RAMPS = [
-  { id: 'ramp_moksha', label: 'MOKSHA STAGE RAMP', ...latLngToMeters(28.61105, 77.03705), angle: -0.35, w: 10, l: 16 },
-  { id: 'ramp_cricket', label: 'CRICKET BOUNDARY JUMP', ...latLngToMeters(28.61035, 77.04105), angle: 1.57, w: 10, l: 16 },
+  { id: 'ramp_moksha', label: 'MOKSHA STAGE RAMP', ...latLngToMeters(28.61105, 77.03685), angle: -0.35, w: 10, l: 16 },
+  { id: 'ramp_cricket', label: 'CRICKET BOUNDARY JUMP', ...latLngToMeters(28.61045, 77.04085), angle: 1.57, w: 10, l: 16 },
 ];
 
 // Verified working eye-level Google Street View coverage nodes across NSUT & perimeter roads
 export const STREET_VIEW_NODES = [
-  { id: 'sv_admin_campus', label: 'Academic Avenue / Admin Block', lat: 28.60985, lng: 77.03695, heading: 65 },
-  { id: 'sv_bus_stop', label: 'NSUT Main Gate / Mall Rd', lat: 28.60870, lng: 77.03442, heading: 45 },
-  { id: 'sv_north_gate', label: 'North Hostel Gate (Mall Rd)', lat: 28.61310, lng: 77.03315, heading: 90 },
-  { id: 'sv_library', label: 'Central Library Plaza', lat: 28.61045, lng: 77.03915, heading: 240 },
+  { id: 'sv_admin_campus', label: 'Academic Avenue / Admin Block', lat: 28.60973, lng: 77.03670, heading: 65 },
+  { id: 'sv_bus_stop', label: 'NSUT Main Gate / Azad Hind Fauj Marg', lat: 28.60848, lng: 77.03525, heading: 73 },
+  { id: 'sv_north_gate', label: 'North Gate (Mall Rd)', lat: 28.61317, lng: 77.03363, heading: 90 },
+  { id: 'sv_library', label: 'Central Library Plaza', lat: 28.61029, lng: 77.03892, heading: 240 },
   { id: 'sv_track', label: '400m Running Track & Sports Complex', lat: 28.60872, lng: 77.04115, heading: 180 },
   { id: 'sv_mall_mid', label: 'Azad Hind Fauj Marg Mid', lat: 28.61050, lng: 77.03385, heading: 90 },
   { id: 'sv_dduc_rd', label: 'Sector-3 / DDUC Approach Rd', lat: 28.60630, lng: 77.03845, heading: 0 },
@@ -631,109 +933,127 @@ export const LANDMARKS = [
     id: 'main_gate',
     name: 'NSUT Main Gate',
     tag: 'GATE',
-    lat: 28.60928,
-    lng: 77.03518,
-    headingDeg: 70,
-    desc: 'Azad Hind Fauj Marg entry. Watch out for Security ID checks!',
+    lat: 28.608484,
+    lng: 77.035251,
+    headingDeg: 73,
+    desc: 'Azad Hind Fauj Marg curved water-wall entrance & Guard House!',
   },
   {
     id: 'admin_block',
     name: 'Administrative Block',
     tag: 'ADMIN',
-    lat: 28.60988,
-    lng: 77.03652,
-    headingDeg: 100,
-    desc: 'Main red-brick hub with VC office, SBI basement & Main Auditorium.',
+    lat: 28.60973,
+    lng: 77.03670,
+    headingDeg: 73,
+    desc: 'Iconic brick portico & public walkway passage under the Administration Block!',
   },
   {
     id: 'central_fountain',
     name: 'Central Fountain Plaza',
     tag: 'PLAZA',
-    lat: 28.61014,
-    lng: 77.03746,
-    headingDeg: 90,
-    desc: 'Heart of the academic blocks — prime spot for 360° donuts.',
+    lat: 28.610042,
+    lng: 77.037905,
+    headingDeg: 73,
+    desc: 'Heart of the Admin–Library promenade surrounded by sandstone benches.',
   },
   {
     id: 'nescafe',
     name: 'Nescafe & Nescii Lawn',
     tag: 'CHILL',
-    lat: 28.61022,
-    lng: 77.03645,
-    headingDeg: 285,
-    desc: 'Ice tea, Maggi, and campus hangout central.',
+    lat: 28.610127,
+    lng: 77.036528,
+    headingDeg: 106,
+    desc: 'Freestanding wooden Nescafé kiosk beside the Admin Block & lawn.',
   },
   {
     id: 'apj_complex',
     name: 'APJ Abdul Kalam Complex',
     tag: 'LECTURE',
-    lat: 28.61175,
-    lng: 77.03725,
-    headingDeg: 0,
-    desc: 'Massive lecture hall complex — race here before 9:00 AM attendance lock!',
+    lat: 28.61170,
+    lng: 77.03744,
+    headingDeg: 345,
+    desc: 'Stepped lecture hall complex — race here before 9:00 AM attendance lock!',
   },
   {
     id: 'student_centre',
-    name: 'NSUT Student Centre (SC)',
+    name: "Students' Centre & Mother Dairy",
     tag: 'FOOD',
-    lat: 28.61172,
-    lng: 77.03642,
-    headingDeg: 45,
-    desc: 'Mini Zayca, canteen stalls, societies & fast snack pickups.',
+    lat: 28.61148,
+    lng: 77.03690,
+    headingDeg: 20,
+    desc: 'Outdoor food court, student stalls, and Mother Dairy / Safal booth.',
   },
   {
     id: 'moksha_ground',
     name: 'Moksha Ground',
     tag: 'FEST',
     lat: 28.61105,
-    lng: 77.03665,
-    headingDeg: 90,
+    lng: 77.03685,
+    headingDeg: 73,
     desc: 'Home of Moksha cultural fest & Innovision stunt shows!',
   },
   {
     id: 'central_library',
-    name: 'Central Library & Workshop',
+    name: 'Central Library & SAC',
     tag: 'BOOKS',
-    lat: 28.61082,
-    lng: 77.03915,
-    headingDeg: 240,
-    desc: 'AC study halls & Workshop repair bay (clears Security Wanted Stars!).',
+    lat: 28.61029,
+    lng: 77.03892,
+    headingDeg: 73,
+    desc: 'Split double-flight staircases to Central Library & Student Activity Centre.',
   },
   {
     id: 'boys_hostels',
     name: 'Ramanujan & Boys Hostels',
     tag: 'HOSTEL',
-    lat: 28.61265,
-    lng: 77.03635,
+    lat: 28.61280,
+    lng: 77.03510,
     headingDeg: 315,
-    desc: 'BH-1 through BH-4 Ramanujan — tight hostel alleys to shake security.',
+    desc: 'Ramanujan, Aryabhata, Bhaskara & Raman Hostels in the north sector.',
   },
   {
     id: 'girls_hostels',
-    name: 'Girls Hostels & Guest House',
+    name: 'Alaknanda & South Hostels',
     tag: 'SOUTH',
-    lat: 28.60858,
-    lng: 77.03892,
-    headingDeg: 80,
-    desc: 'Lush southern avenue leading from Guest House to Sports Complex.',
+    lat: 28.60825,
+    lng: 77.03940,
+    headingDeg: 140,
+    desc: 'Southern promenade connecting Training & Placement to Alaknanda Hostel.',
   },
   {
     id: 'cricket_field',
     name: 'NSUT Cricket Field',
     tag: 'SPORTS',
-    lat: 28.61082,
+    lat: 28.61045,
     lng: 77.04085,
-    headingDeg: 135,
-    desc: 'Wide-open green pitch perfect for full-throttle drifts & jumps.',
+    headingDeg: 90,
+    desc: 'Wide-open green sports field perfect for full-throttle drifts & jumps.',
   },
   {
     id: 'running_track',
-    name: '400m Running Track',
+    name: '400m Running Track & Pavilion',
     tag: 'RACE',
-    lat: 28.60912,
-    lng: 77.04032,
+    lat: 28.60872,
+    lng: 77.04100,
     headingDeg: 110,
-    desc: '400m synthetic stadium track — beat the NSUT Campus Lap Record!',
+    desc: '8-lane 400m synthetic athletics track & tiered brick Grandstand!',
+  },
+  {
+    id: 'design_dept',
+    name: 'Department of Design',
+    tag: 'DESIGN',
+    lat: 28.61392,
+    lng: 77.03382,
+    headingDeg: 340,
+    desc: 'Lattice screen facade & terracotta ramp near North Gate.',
+  },
+  {
+    id: 'north_gate',
+    name: 'NSUT North Gate',
+    tag: 'GATE',
+    lat: 28.61317,
+    lng: 77.03363,
+    headingDeg: 75,
+    desc: 'Sandstone piers & gatehouse leading toward Department of Design.',
   },
 ].map((l) => ({
   ...l,
@@ -807,3 +1127,4 @@ export function getSurfaceAt(x, y) {
 export function worldToLatLng(x, y) {
   return metersToLatLng(x, y);
 }
+

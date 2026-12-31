@@ -26,315 +26,591 @@ function makeExtrudedProfile(pts, width, bevel = 0.045) {
   return geo;
 }
 
-// Sculpted, realistically proportioned 3D GTA-style NSUT Student Protagonist (~1.78m)
-// Forward direction in local space = +X
-export function createPlayerCharacter3D() {
+// Shared procedural textures and cached sculpted geometries for NSUT student characters
+let _clothTex = null;
+function getClothTexture() {
+  if (_clothTex) return _clothTex;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fafafa';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#161a2021';
+  for (let i = 0; i < 256; i += 3) {
+    ctx.fillRect(i, 0, 1, 256);
+    ctx.fillRect(0, i, 256, 1);
+  }
+  for (let i = 0; i < 72; i++) {
+    ctx.fillStyle = `rgba(20,16,12,${(0.025 + 0.02 * Math.sin(i * 6.73)).toFixed(4)})`;
+    ctx.fillRect(0, (i * 73) % 256, 256, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 3);
+  t.colorSpace = THREE.SRGBColorSpace;
+  _clothTex = t;
+  return _clothTex;
+}
+
+let _shadeTex = null;
+function getShadeTexture() {
+  if (_shadeTex) return _shadeTex;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const fade = ctx.createRadialGradient(64, 64, 1, 64, 64, 63);
+  fade.addColorStop(0, 'rgba(23,18,12,0.68)');
+  fade.addColorStop(0.4, 'rgba(24,18,15,0.36)');
+  fade.addColorStop(1, 'rgba(18,12,8,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  _shadeTex = t;
+  return _shadeTex;
+}
+
+function makeProfileGeometry(rings, roundness = 0.85) {
+  const points = [];
+  const indices = [];
+  const uv = [];
+  const segments = 20;
+  const power = (v) => Math.sign(v) * Math.pow(Math.abs(v), roundness);
+  rings.forEach(([y, width, depth, offset = 0], row) => {
+    for (let column = 0; column <= segments; column++) {
+      const angle = (column * Math.PI * 2) / segments;
+      points.push(power(Math.cos(angle)) * width, y, offset + power(Math.sin(angle)) * depth);
+      uv.push(column / segments, y * 1.5);
+      if (row && column) {
+        const i = points.length / 3 - 1;
+        const j = i - segments - 1;
+        indices.push(j - 1, i - 1, i, j - 1, i, j);
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const normals = geometry.attributes.normal;
+  const avg = new THREE.Vector3();
+  const other = new THREE.Vector3();
+  for (let i = 0; i < normals.count; i += segments + 1) {
+    avg.fromBufferAttribute(normals, i).add(other.fromBufferAttribute(normals, i + segments)).normalize();
+    for (const j of [i, i + segments]) normals.setXYZ(j, avg.x, avg.y, avg.z);
+  }
+  return geometry;
+}
+
+let _humanGeos = null;
+function getHumanGeometries() {
+  if (_humanGeos) return _humanGeos;
+  _humanGeos = {
+    sphere: new THREE.SphereGeometry(1, 14, 10),
+    box: new THREE.BoxGeometry(1, 1, 1),
+    shadowPlane: new THREE.PlaneGeometry(0.99, 0.78),
+    pelvis: makeProfileGeometry([[-0.108, 0.11, 0.075], [-0.06, 0.175, 0.119], [0.076, 0.17, 0.11]]),
+    torso: makeProfileGeometry([
+      [-0.047, 0.184, 0.135], [-0.034, 0.191, 0.142], [-0.018, 0.188, 0.14], [0.002, 0.18, 0.126],
+      [0.028, 0.187, 0.133], [0.048, 0.178, 0.126], [0.13, 0.168, 0.111], [0.23, 0.177, 0.126],
+      [0.345, 0.204, 0.137], [0.414, 0.228, 0.125], [0.454, 0.211, 0.115], [0.482, 0.164, 0.098], [0.51, 0.073, 0.072],
+    ]),
+    collar: makeProfileGeometry([[0.486, 0.116, 0.085], [0.505, 0.114, 0.084], [0.523, 0.098, 0.075], [0.523, 0.055, 0.052]]),
+    headSkin: makeProfileGeometry([
+      [-0.132, 0.035, 0.037, -0.039], [-0.106, 0.075, 0.079, -0.019],
+      [-0.046, 0.087, 0.093, -0.008], [0.031, 0.094, 0.101], [0.089, 0.087, 0.087], [0.12, 0.018, 0.025],
+    ]),
+    headHair: makeProfileGeometry([
+      [-0.067, 0.069, 0.033, 0.061], [-0.024, 0.093, 0.064, 0.037],
+      [0.028, 0.099, 0.098, 0.008], [0.059, 0.108, 0.108, -0.003], [0.108, 0.097, 0.095],
+      [0.137, 0.071, 0.071, -0.015], [0.148, 0, 0],
+    ]),
+    bag: makeProfileGeometry([
+      [0.005, 0, 0, 0.19], [0.014, 0.145, 0.079, 0.182], [0.047, 0.16, 0.092, 0.181],
+      [0.321, 0.16, 0.086, 0.181], [0.405, 0.139, 0.071, 0.174], [0.444, 0.088, 0.044, 0.159], [0.45, 0, 0, 0.151],
+    ], 0.53),
+    bagPocket: makeProfileGeometry([
+      [0.025, 0, 0, 0.252], [0.042, 0.137, 0.045, 0.249],
+      [0.17, 0.137, 0.044, 0.251], [0.206, 0.112, 0.034, 0.244], [0.212, 0, 0, 0.229],
+    ], 0.49),
+    bagHandle: new THREE.TorusGeometry(0.041, 0.009, 6, 16, Math.PI),
+    upperArmSleeve: makeProfileGeometry([
+      [-0.208, 0.069, 0.069], [-0.19, 0.074, 0.075], [-0.177, 0.07, 0.07],
+      [-0.16, 0.074, 0.074], [-0.061, 0.076, 0.083], [0, 0.071, 0.065], [0.034, 0.047, 0.048], [0.046, 0, 0],
+    ]),
+    sleeveCuff: makeProfileGeometry([[-0.202, 0.07, 0.071], [-0.196, 0.074, 0.074]]),
+    forearm: makeProfileGeometry([
+      [-0.231, 0.032, 0.031], [-0.186, 0.035, 0.036], [-0.076, 0.051, 0.049], [0.004, 0.049, 0.048],
+    ]),
+    thigh: makeProfileGeometry([
+      [-0.442, 0.068, 0.069], [-0.405, 0.072, 0.076], [-0.367, 0.067, 0.072],
+      [-0.348, 0.074, 0.078], [-0.315, 0.072, 0.077], [-0.115, 0.093, 0.102], [0.021, 0.085, 0.093],
+    ]),
+    shin: makeProfileGeometry([
+      [-0.39, 0.057, 0.058], [-0.36, 0.059, 0.059], [-0.347, 0.054, 0.055],
+      [-0.33, 0.063, 0.062], [-0.304, 0.056, 0.053], [-0.153, 0.069, 0.073, 0.009], [-0.072, 0.069, 0.069],
+      [-0.045, 0.066, 0.064], [-0.028, 0.073, 0.076], [0.007, 0.068, 0.073], [0.03, 0.062, 0.061],
+    ]),
+    shoe: makeProfileGeometry([
+      [-0.06, 0.061, 0.132, -0.062], [-0.017, 0.061, 0.13, -0.062],
+      [0.008, 0.058, 0.111, -0.045], [0.061, 0.054, 0.062], [0.067, 0.042, 0.05],
+    ], 0.72),
+    sole: makeProfileGeometry([
+      [-0.079, 0, 0, -0.062], [-0.076, 0.064, 0.136, -0.062], [-0.048, 0.065, 0.137, -0.062],
+    ], 0.68),
+  };
+  return _humanGeos;
+}
+
+// Module-level IK scratch vectors & quaternions (zero per-frame heap churn)
+const _ikDown = new THREE.Vector3(0, -1, 0);
+const _ikDir = new THREE.Vector3();
+const _ikBend = new THREE.Vector3();
+const _ikMiddle = new THREE.Vector3();
+const _ikLower = new THREE.Vector3();
+const _ikTarget = new THREE.Vector3();
+const _ikInv = new THREE.Quaternion();
+const _ikKnees = new THREE.Vector3(0, 0, -1);
+
+function solveTwoBoneIK(rootJoint, hinge, end, goal, pole, a, b) {
+  _ikDir.subVectors(goal, rootJoint.position);
+  const d = Math.max(Math.abs(a - b) + 0.0001, Math.min(a + b - 0.00001, _ikDir.length()));
+  _ikDir.normalize();
+  _ikBend.copy(pole).addScaledVector(_ikDir, -_ikDir.dot(pole)).normalize();
+  const along = (a * a + d * d - b * b) / (2 * d);
+  const height = Math.sqrt(Math.max(0, a * a - along * along));
+  _ikMiddle.copy(_ikDir).multiplyScalar(along).addScaledVector(_ikBend, height);
+  _ikLower.copy(_ikDir).multiplyScalar(d).sub(_ikMiddle).normalize();
+  rootJoint.quaternion.setFromUnitVectors(_ikDown, _ikMiddle.normalize());
+  _ikInv.copy(rootJoint.quaternion).invert();
+  hinge.quaternion.setFromUnitVectors(_ikDown, _ikLower.applyQuaternion(_ikInv));
+  if (end) end.quaternion.copy(hinge.quaternion).invert().multiply(_ikInv);
+}
+
+function buildSculptedHuman({
+  palette,
+  withBackpack = true,
+  withWatch = true,
+  withShades = false,
+  castShadows = true,
+}) {
   const root = new THREE.Group();
+  const rig = new THREE.Group();
+  // Reference campus.html character faces -Z; rotate -PI/2 so forward aligns with +X
+  rig.rotation.y = -Math.PI / 2;
+  root.add(rig);
 
-  const skinMat = matStd(0xd4966e, 0.72, 0.03);
-  const hoodieMat = matStd(0x1f2937, 0.78, 0.06); // Sleek Charcoal Varsity Hoodie
-  const accentGoldMat = matStd(0xd99b1e, 0.65, 0.12); // NSUT Amber Gold chest stripe & sleeves accent
-  const shirtMat = matStd(0xe2e8f0, 0.8, 0.02);
-  const jeansMat = matStd(0x233856, 0.86, 0.04);
-  const shoeMat = matStd(0xf1f5f9, 0.55, 0.08);
-  const soleMat = matStd(0x111827, 0.85, 0.04);
-  const packMat = matStd(0x141820, 0.78, 0.1);
-  const hairMat = matStd(0x161419, 0.8, 0.08);
-  const metalMat = matStd(0x94a3b8, 0.25, 0.8);
+  const geos = getHumanGeometries();
+  const clothTex = getClothTexture();
+  const shadeTex = getShadeTexture();
 
-  const bodyRig = new THREE.Group();
-  root.add(bodyRig);
-
-  // Pelvis / Belt
-  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.175, 0.17, 14), jeansMat);
-  pelvis.position.set(0, 0.88, 0);
-  pelvis.scale.set(0.84, 1, 1.08);
-  pelvis.castShadow = true;
-  bodyRig.add(pelvis);
-
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 14), soleMat);
-  belt.position.set(0, 0.94, 0);
-  belt.scale.set(0.85, 1, 1.09);
-  bodyRig.add(belt);
-
-  // Articulated Legs with Sneakers & Treads
-  const makeLeg = (zOff) => {
-    const hip = new THREE.Group();
-    hip.position.set(0, 0.84, zOff);
-
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.27, 6, 12), jeansMat);
-    thigh.position.y = -0.195;
-    thigh.castShadow = true;
-    hip.add(thigh);
-
-    const knee = new THREE.Group();
-    knee.position.set(0, -0.39, 0);
-    hip.add(knee);
-
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.25, 6, 12), jeansMat);
-    shin.position.y = -0.18;
-    shin.castShadow = true;
-    knee.add(shin);
-
-    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.13, 6, 10), shoeMat);
-    shoe.rotation.z = Math.PI / 2;
-    shoe.position.set(0.055, -0.37, 0);
-    shoe.scale.set(0.95, 1, 1.05);
-    shoe.castShadow = true;
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.14), soleMat);
-    sole.position.set(0.05, -0.425, 0);
-    knee.add(shoe, sole);
-
-    return { hip, knee };
-  };
-
-  const legL = makeLeg(-0.105);
-  const legR = makeLeg(0.105);
-  bodyRig.add(legL.hip, legR.hip);
-
-  // Sculpted Athletic Upper Torso (Bomber/Varsity Jacket + Inner Tee + Hood Collar)
-  const upperTorso = new THREE.Group();
-  upperTorso.position.set(0, 0.94, 0);
-  bodyRig.add(upperTorso);
-
-  const torsoCore = new THREE.Mesh(new THREE.CapsuleGeometry(0.185, 0.31, 8, 14), hoodieMat);
-  torsoCore.scale.set(0.76, 1, 1.18);
-  torsoCore.position.set(0, 0.28, 0);
-  torsoCore.castShadow = true;
-  upperTorso.add(torsoCore);
-
-  // White tee & varsity front stripe
-  const frontTee = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.44, 10), shirtMat);
-  frontTee.scale.set(0.45, 1, 0.95);
-  frontTee.position.set(0.115, 0.3, 0);
-  upperTorso.add(frontTee);
-
-  const shoulderYoke = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.28, 6, 12), accentGoldMat);
-  shoulderYoke.rotation.x = Math.PI / 2;
-  shoulderYoke.scale.set(0.85, 1, 0.6);
-  shoulderYoke.position.set(-0.01, 0.47, 0);
-  upperTorso.add(shoulderYoke);
-
-  const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.045, 8, 14), hoodieMat);
-  hoodCollar.rotation.x = Math.PI / 2;
-  hoodCollar.rotation.y = 0.25;
-  hoodCollar.position.set(-0.03, 0.56, 0);
-  upperTorso.add(hoodCollar);
-
-  // Slim Contoured Campus Backpack with Straps
-  const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.24, 6, 10), packMat);
-  pack.scale.set(0.7, 1, 1.25);
-  pack.position.set(-0.18, 0.3, 0);
-  pack.castShadow = true;
-  const packPocket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.22), accentGoldMat);
-  packPocket.position.set(-0.245, 0.22, 0);
-  upperTorso.add(pack, packPocket);
-
-  // Articulated Arms with Jacket Sleeves & Hands
-  const makeArm = (zOff) => {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(0, 0.47, zOff);
-
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), accentGoldMat);
-    shoulder.add(deltoid);
-
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, 0.2, 6, 10), hoodieMat);
-    upperArm.position.y = -0.14;
-    upperArm.castShadow = true;
-    shoulder.add(upperArm);
-
-    const elbow = new THREE.Group();
-    elbow.position.set(0, -0.28, 0);
-    shoulder.add(elbow);
-
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.18, 6, 10), hoodieMat);
-    forearm.position.y = -0.13;
-    forearm.castShadow = true;
-    elbow.add(forearm);
-
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.048, 0.04, 10), accentGoldMat);
-    cuff.position.y = -0.23;
-    elbow.add(cuff);
-
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), skinMat);
-    hand.scale.set(1.0, 1.18, 0.8);
-    hand.position.y = -0.28;
-    elbow.add(hand);
-
-    return { shoulder, elbow };
-  };
-
-  const armL = makeArm(-0.255);
-  const armR = makeArm(0.255);
-  upperTorso.add(armL.shoulder, armR.shoulder);
-
-  // Sculpted Neck & Detailed Head (jawline, nose bridge, ears, styled hair, sunglasses)
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.072, 0.12, 12), skinMat);
-  neck.position.set(0.01, 0.62, 0);
-  upperTorso.add(neck);
-
-  const headGrp = new THREE.Group();
-  headGrp.position.set(0.02, 0.77, 0);
-  upperTorso.add(headGrp);
-
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.138, 16, 14), skinMat);
-  cranium.scale.set(1.0, 1.14, 0.9);
-  cranium.castShadow = true;
-  headGrp.add(cranium);
-
-  const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.078, 0.09, 12), skinMat);
-  jaw.position.set(0.018, -0.07, 0);
-  headGrp.add(jaw);
-
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 6), skinMat);
-  nose.rotation.z = -Math.PI / 2.2;
-  nose.position.set(0.14, -0.015, 0);
-  headGrp.add(nose);
-
-  for (const ez of [-0.122, 0.122]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), skinMat);
-    ear.scale.set(0.6, 1.1, 0.45);
-    ear.position.set(-0.01, -0.01, ez);
-    headGrp.add(ear);
-  }
-
-  // Layered Modern Hair
-  const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.146, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-  hairCrown.position.set(-0.015, 0.028, 0);
-  hairCrown.rotation.z = 0.22;
-  hairCrown.castShadow = true;
-  const hairFront = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.12, 4, 8), hairMat);
-  hairFront.rotation.x = Math.PI / 2;
-  hairFront.position.set(0.065, 0.115, 0);
-  headGrp.add(hairCrown, hairFront);
-
-  // Aviator Sunglasses
-  const lensMat = matStd(0x090d16, 0.08, 0.9);
-  for (const sz of [-0.045, 0.045]) {
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.062), lensMat);
-    lens.position.set(0.128, 0.018, sz);
-    headGrp.add(lens);
-  }
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.18), metalMat);
-  bridge.position.set(0.132, 0.028, 0);
-  headGrp.add(bridge);
-
-  // Soft contact shadow disk
-  const shadowDisk = new THREE.Mesh(
-    new THREE.CircleGeometry(0.38, 18),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
+  const materials = Object.fromEntries(
+    Object.entries(palette).map(([key, color]) => {
+      const m = new THREE.MeshStandardMaterial({
+        color,
+        roughness: key === 'buckle' ? 0.42 : key === 'lens' ? 0.1 : 0.86,
+        metalness: key === 'buckle' || key === 'lens' ? 0.72 : 0.02,
+      });
+      if (clothTex && (key === 'shirt' || key === 'trousers' || key === 'bag' || key === 'bagTrim')) {
+        m.map = clothTex;
+      }
+      return [key, m];
+    })
   );
+
+  const addShape = (parent, key, x, y, z, sx, sy, sz, geometry = geos.sphere) => {
+    const mesh = new THREE.Mesh(geometry, materials[key]);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(sx, sy, sz);
+    mesh.castShadow =
+      castShadows && geometry !== geos.box && (geometry !== geos.sphere || Math.max(sx, sy, sz) > 0.06);
+    mesh.receiveShadow = castShadows;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const addJoint = (parent, x, y, z) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  };
+
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadeTex,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  });
+  const shadowDisk = new THREE.Mesh(geos.shadowPlane, shadowMat);
   shadowDisk.rotation.x = -Math.PI / 2;
-  shadowDisk.position.y = 0.06;
+  shadowDisk.position.set(-0.06, 0.012, 0);
   root.add(shadowDisk);
 
-  root.userData = { bodyRig, upperTorso, headGrp, legL, legR, armL, armR, walkPhase: 0 };
+  const body = addJoint(rig, 0, 0.92, 0);
+  addShape(body, 'trousers', 0, 0, 0, 1, 1, 1, geos.pelvis);
+  addShape(body, 'shirt', 0, 0, 0, 1, 1, 1, geos.torso);
+  addShape(body, 'seam', 0, 0, 0, 1, 1, 1, geos.collar);
+  addShape(body, 'skin', 0, 0.536, 0, 0.063, 0.101, 0.066);
+
+  const head = addJoint(body, 0, 0.677, -0.006);
+  addShape(head, 'skin', 0, 0, 0, 1, 1, 1, geos.headSkin);
+  addShape(head, 'skin', 0, -0.017, -0.097, 0.018, 0.031, 0.021);
+  addShape(head, 'hair', 0, 0, 0, 1, 1, 1, geos.headHair);
+  for (const side of [-1, 1]) {
+    addShape(head, 'skin', side * 0.091, -0.014, 0.002, 0.015, 0.032, 0.018);
+    addShape(head, 'white', side * 0.038, 0.014, -0.092, 0.018, 0.007, 0.007);
+    addShape(head, 'eye', side * 0.039, 0.014, -0.098, 0.007, 0.007, 0.005);
+    addShape(head, 'hair', side * 0.041, 0.033, -0.092, 0.024, 0.005, 0.005);
+  }
+  if (withShades && materials.lens && materials.buckle) {
+    for (const side of [-1, 1]) {
+      addShape(head, 'lens', side * 0.039, 0.014, -0.103, 0.052, 0.028, 0.008, geos.box);
+    }
+    addShape(head, 'buckle', 0, 0.021, -0.104, 0.145, 0.006, 0.007, geos.box);
+  }
+
+  if (withBackpack) {
+    addShape(body, 'bag', 0, 0, 0, 1, 1, 1, geos.bag);
+    addShape(body, 'bagTrim', 0, 0, 0, 1, 1, 1, geos.bagPocket);
+    addShape(body, 'bag', 0, 0.169, 0.295, 0.241, 0.009, 0.006, geos.box);
+    addShape(body, 'buckle', 0.092, 0.156, 0.302, 0.009, 0.035, 0.006, geos.box);
+    addShape(body, 'shirt', 0, 0.316, 0.268, 0.075, 0.043, 0.007, geos.box);
+    addShape(body, 'seam', 0, 0.316, 0.272, 0.052, 0.009, 0.003, geos.box);
+    addShape(body, 'bagTrim', 0, 0.451, 0.148, 1, 1, 1, geos.bagHandle);
+    for (const side of [-1, 1]) {
+      addShape(body, 'bag', side * 0.127, 0.34, -0.104, 0.027, 0.17, 0.023).rotation.z = side * 0.09;
+      addShape(body, 'bag', side * 0.122, 0.468, 0.004, 0.027, 0.043, 0.127);
+      addShape(body, 'bag', side * 0.118, 0.415, 0.12, 0.027, 0.076, 0.034);
+      addShape(body, 'bagTrim', side * 0.155, 0.108, 0.17, 0.031, 0.098, 0.067);
+      addShape(body, 'buckle', side * 0.163, 0.162, 0.175, 0.033, 0.013, 0.105, geos.box);
+    }
+  }
+
+  const limbs = [-1, 1].map((side) => {
+    const shoulder = addJoint(body, side * 0.208, 0.421, 0);
+    addShape(shoulder, 'shirt', 0, 0, 0, 1, 1, 1, geos.upperArmSleeve);
+    addShape(shoulder, 'seam', 0, 0, 0, 1, 1, 1, geos.sleeveCuff);
+    addShape(shoulder, 'skin', 0, -0.221, 0, 0.051, 0.086, 0.054);
+
+    const elbow = addJoint(shoulder, 0, -0.248, 0);
+    addShape(elbow, 'skin', 0, 0, 0, 1, 1, 1, geos.forearm);
+    addShape(elbow, 'skin', 0, -0.272, -0.007, 0.035, 0.071, 0.045);
+    addShape(elbow, 'skin', -side * 0.023, -0.254, -0.043, 0.018, 0.038, 0.019);
+    if (withWatch && side === -1) {
+      addShape(elbow, 'boot', 0, -0.192, 0, 0.041, 0.022, 0.044);
+    }
+
+    const hip = addJoint(rig, side * 0.088, 0.917, 0);
+    addShape(hip, 'trousers', 0, 0, 0, 1, 1, 1, geos.thigh);
+
+    const knee = addJoint(hip, 0, -0.427, 0);
+    addShape(knee, 'trousers', 0, 0, 0, 0.071, 0.075, 0.075);
+    addShape(knee, 'trousers', 0, 0, 0, 1, 1, 1, geos.shin);
+
+    const ankle = addJoint(knee, 0, -0.41, 0);
+    addShape(ankle, 'boot', 0, 0, 0, 1, 1, 1, geos.shoe);
+    addShape(ankle, 'sole', 0, 0, 0, 1, 1, 1, geos.sole);
+    addShape(ankle, 'sole', 0, 0.004, 0.063, 0.048, 0.012, 0.004, geos.box);
+
+    return { side, shoulder, elbow, hip, knee, ankle };
+  });
+
+  // Set crisp neutral standing pose once on construction
+  for (const l of limbs) {
+    l.shoulder.rotation.z = l.side * 0.105;
+    l.elbow.rotation.x = 0.12;
+    _ikTarget.set(l.side * 0.088, 0.079, 0);
+    solveTwoBoneIK(l.hip, l.knee, l.ankle, _ikTarget, _ikKnees, 0.427, 0.41);
+  }
+
+  root.userData = {
+    rig,
+    body,
+    head,
+    shadowDisk,
+    limbs,
+    walkPhase: Math.random() * Math.PI * 2,
+    age: 0,
+    strideSmooth: 0,
+    runSmooth: 0,
+    punchBlend: 0,
+  };
   return root;
 }
 
-export function animatePlayerCharacter3D(mesh, player, dt) {
-  const { bodyRig, upperTorso, legL, legR, armL, armR } = mesh.userData;
-  mesh.position.set(player.x, 0, player.y);
-  mesh.rotation.y = -player.angle;
+function updateHumanLocomotion(mesh, { x, y, groundY = 0, jumpZ = 0, angle = 0, speed = 0, punching = false }, dt) {
+  const ud = mesh.userData;
+  const { rig, body, head, shadowDisk, limbs } = ud;
+  const ease = (rate) => 1 - Math.exp(-rate * dt);
 
-  const speed = Math.hypot(player.vx, player.vy);
-  const jumpY = Math.max(0, player.z || 0);
-  bodyRig.position.y = jumpY;
+  mesh.position.set(x, groundY, y);
+  mesh.rotation.y = -angle;
 
-  if (jumpY > 0.08) {
-    legL.hip.rotation.z = 0.55;
-    legL.knee.rotation.z = -0.8;
-    legR.hip.rotation.z = -0.25;
-    legR.knee.rotation.z = -0.5;
-    armL.shoulder.rotation.z = -0.85;
-    armR.shoulder.rotation.z = 0.85;
-    upperTorso.rotation.z = -0.1;
+  const jumpY = Math.max(0, jumpZ || 0);
+  rig.position.y = jumpY;
+  shadowDisk.scale.setScalar(Math.max(0.52, 1 - jumpY * 0.28));
+
+  const targetWalk = THREE.MathUtils.smoothstep(speed, 0.18, 1.35);
+  const targetRun = THREE.MathUtils.smoothstep(speed, 5.8, 9.2);
+  ud.strideSmooth = THREE.MathUtils.lerp(ud.strideSmooth, targetWalk, ease(14));
+  ud.runSmooth = THREE.MathUtils.lerp(ud.runSmooth, targetRun, ease(10));
+  ud.age += dt;
+
+  const walking = ud.strideSmooth;
+  const running = ud.runSmooth;
+
+  if (jumpY > 0.06) {
+    body.position.y = 0.905;
+    body.rotation.set(-0.14, 0, 0);
+    head.rotation.set(0.06, 0, 0);
+    for (let i = 0; i < 2; i++) {
+      const l = limbs[i];
+      const front = i === 0;
+      l.shoulder.rotation.set(front ? 0.85 : -0.75, 0, l.side * 0.22);
+      l.elbow.rotation.set(0.85, 0, 0);
+      l.hip.position.y = 0.905;
+      _ikTarget.set(l.side * 0.088, front ? 0.26 : 0.16, front ? -0.17 : 0.14);
+      solveTwoBoneIK(l.hip, l.knee, l.ankle, _ikTarget, _ikKnees, 0.427, 0.41);
+      l.ankle.rotation.x += front ? 0.22 : -0.18;
+    }
     return;
   }
 
-  if (player.punchTimer > 0.12) {
-    armR.shoulder.rotation.z = 1.4;
-    armR.elbow.rotation.z = 0.25;
-    armL.shoulder.rotation.z = -0.45;
-    upperTorso.rotation.z = -0.12;
-    return;
+  // Advance distance-matched gait cycle (3.95 rad/m walk -> 3.06 rad/m sprint)
+  if (speed > 0.25) {
+    const rate = 3.95 - running * 0.89;
+    ud.walkPhase = (ud.walkPhase + speed * dt * rate) % (Math.PI * 2);
+  }
+  const p = ud.walkPhase;
+  const stride = walking;
+
+  const legLength = (2 * Math.PI) / (3.95 - running * 0.89);
+  const support = 0.42 - 0.123 * running;
+  let pelvis = 0.918;
+  const zVals = [0, 0];
+  const yVals = [0.079, 0.079];
+
+  for (let i = 0; i < 2; i++) {
+    const t = (p / (Math.PI * 2) + 0.5 * i) % 1;
+    const u = Math.max(0, (t - support) / (1 - support));
+    const swing = u * u * u * (10 - 15 * u + 6 * u * u);
+    const zPos = stride * legLength * (t - support * 0.5 - swing);
+    const yPos = 0.079 + stride * Math.pow(Math.sin(u * Math.PI), 1.34) * (0.156 + 0.156 * running);
+    zVals[i] = zPos;
+    yVals[i] = yPos;
+    const reachY = yPos + Math.sqrt(Math.max(0.1, 0.836 * 0.836 - zPos * zPos));
+    pelvis = Math.min(pelvis, reachY);
+  }
+  pelvis -= 0.012 * stride * (1 + Math.cos(p * 2 + 0.5)) * 0.5;
+
+  body.position.y = pelvis + 0.003 + 0.004 * Math.sin(ud.age * 2);
+  body.rotation.x = -0.21 * running * stride;
+  body.rotation.y = 0.082 * Math.sin(p) * stride;
+  body.rotation.z = 0.029 * Math.sin(p) * stride;
+  head.rotation.set(0.05 * running * stride, -0.04 * Math.sin(p) * stride, 0);
+
+  for (let i = 0; i < 2; i++) {
+    const l = limbs[i];
+    const side = l.side;
+    const step = side * Math.sin(p);
+    const lift = Math.max(0, side * Math.cos(p));
+    l.shoulder.rotation.set(-step * (0.31 + 0.23 * running) * stride - 0.09 * running * stride, 0, side * (0.105 + 0.036 * lift * stride));
+    l.elbow.rotation.set(0.12 + (0.15 + 0.48 * running) * stride + Math.max(0, step) * 0.19 * stride, 0, 0);
+
+    l.hip.position.y = pelvis;
+    _ikTarget.set(side * 0.088, yVals[i], zVals[i]);
+    solveTwoBoneIK(l.hip, l.knee, l.ankle, _ikTarget, _ikKnees, 0.427, 0.41);
+    l.ankle.rotation.x += Math.max(0, yVals[i] - 0.093) * 1.38;
   }
 
-  if (speed > 0.45) {
-    const sprinting = speed > 7.2;
-    const strideFreq = sprinting ? 13.5 : 9.2;
-    mesh.userData.walkPhase += dt * strideFreq;
-    const p = mesh.userData.walkPhase;
-    const amp = sprinting ? 0.78 : 0.48;
-
-    legL.hip.rotation.z = Math.sin(p) * amp;
-    legR.hip.rotation.z = -Math.sin(p) * amp;
-    legL.knee.rotation.z = Math.min(0, -Math.cos(p) * 0.62 - 0.15);
-    legR.knee.rotation.z = Math.min(0, Math.cos(p) * 0.62 - 0.15);
-
-    armL.shoulder.rotation.z = -Math.sin(p) * amp * 0.82;
-    armR.shoulder.rotation.z = Math.sin(p) * amp * 0.82;
-    armL.elbow.rotation.z = sprinting ? 0.75 : 0.35;
-    armR.elbow.rotation.z = sprinting ? 0.75 : 0.35;
-
-    upperTorso.rotation.z = sprinting ? -0.16 : -0.05;
-    upperTorso.rotation.y = Math.sin(p) * 0.08;
-    bodyRig.position.y = Math.abs(Math.sin(p)) * (sprinting ? 0.08 : 0.038);
-  } else {
-    const decay = Math.exp(-12 * dt);
-    legL.hip.rotation.z *= decay;
-    legR.hip.rotation.z *= decay;
-    legL.knee.rotation.z *= decay;
-    legR.knee.rotation.z *= decay;
-    armL.shoulder.rotation.z *= decay;
-    armR.shoulder.rotation.z *= decay;
-    armL.elbow.rotation.z = 0.12;
-    armR.elbow.rotation.z = 0.12;
-    upperTorso.rotation.z *= decay;
-    upperTorso.rotation.y *= decay;
-    bodyRig.position.y = Math.sin(performance.now() * 0.003) * 0.012;
+  ud.punchBlend = THREE.MathUtils.lerp(ud.punchBlend, punching ? 1 : 0, ease(punching ? 26 : 14));
+  if (ud.punchBlend > 0.02) {
+    const w = ud.punchBlend;
+    const rLimb = limbs[1];
+    const lLimb = limbs[0];
+    body.rotation.y = THREE.MathUtils.lerp(body.rotation.y, 0.28, w);
+    rLimb.shoulder.rotation.x = THREE.MathUtils.lerp(rLimb.shoulder.rotation.x, 1.48, w);
+    rLimb.elbow.rotation.x = THREE.MathUtils.lerp(rLimb.elbow.rotation.x, 0.18, w);
+    lLimb.shoulder.rotation.x = THREE.MathUtils.lerp(lLimb.shoulder.rotation.x, -0.36, w);
+    lLimb.elbow.rotation.x = THREE.MathUtils.lerp(lLimb.elbow.rotation.x, 0.65, w);
   }
 }
 
+// Sculpted, realistically proportioned NSUT Student Protagonist (~1.78m)
+// Forward direction in local space = +X
+export function createPlayerCharacter3D() {
+  return buildSculptedHuman({
+    palette: {
+      shirt: 0xb67548,
+      seam: 0x854128,
+      trousers: 0x263549,
+      boot: 0x2f353d,
+      sole: 0xe3dfd3,
+      bag: 0x24333d,
+      bagTrim: 0x455a66,
+      buckle: 0x9ca69d,
+      skin: 0xa26b49,
+      hair: 0x1d1815,
+      eye: 0x241d15,
+      white: 0xe4dccd,
+      lens: 0x0b101b,
+    },
+    withBackpack: true,
+    withWatch: true,
+    withShades: false,
+    castShadows: true,
+  });
+}
+
+export function animatePlayerCharacter3D(mesh, player, dt) {
+  const speed = Math.hypot(player.vx || 0, player.vy || 0);
+  updateHumanLocomotion(
+    mesh,
+    {
+      x: player.x,
+      y: player.y,
+      groundY: Number.isFinite(player.groundY) ? player.groundY : 0.08,
+      jumpZ: player.z || 0,
+      angle: player.angle || 0,
+      speed,
+      punching: (player.punchTimer || 0) > 0.12,
+    },
+    dt
+  );
+}
+
+function buildLitePedestrian(palette, withBackpack = false) {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.rotation.y = -Math.PI / 2;
+  root.add(rig);
+
+  const geos = getHumanGeometries();
+  const clothTex = getClothTexture();
+  const shadeTex = getShadeTexture();
+
+  const mats = {};
+  for (const [key, color] of Object.entries(palette)) {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.86, metalness: 0.02 });
+    if (clothTex && (key === 'shirt' || key === 'trousers' || key === 'bag')) m.map = clothTex;
+    mats[key] = m;
+  }
+
+  const shadowDisk = new THREE.Mesh(
+    geos.shadowPlane,
+    new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: 0.72, depthWrite: false })
+  );
+  shadowDisk.rotation.x = -Math.PI / 2;
+  shadowDisk.position.set(-0.04, 0.012, 0);
+  root.add(shadowDisk);
+
+  const body = new THREE.Group();
+  body.position.set(0, 0.92, 0);
+  rig.add(body);
+  body.add(new THREE.Mesh(geos.pelvis, mats.trousers));
+  body.add(new THREE.Mesh(geos.torso, mats.shirt));
+  body.add(new THREE.Mesh(geos.collar, mats.seam));
+  if (withBackpack) body.add(new THREE.Mesh(geos.bag, mats.bag));
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.677, -0.006);
+  body.add(head);
+  head.add(new THREE.Mesh(geos.headSkin, mats.skin));
+  head.add(new THREE.Mesh(geos.headHair, mats.hair));
+
+  const limbs = [-1, 1].map((side) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.208, 0.421, 0);
+    body.add(shoulder);
+    shoulder.add(new THREE.Mesh(geos.upperArmSleeve, mats.shirt));
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.248, 0);
+    shoulder.add(elbow);
+    elbow.add(new THREE.Mesh(geos.forearm, mats.skin));
+
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.088, 0.917, 0);
+    rig.add(hip);
+    hip.add(new THREE.Mesh(geos.thigh, mats.trousers));
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.427, 0);
+    hip.add(knee);
+    knee.add(new THREE.Mesh(geos.shin, mats.trousers));
+
+    const ankle = new THREE.Group();
+    ankle.position.set(0, -0.41, 0);
+    knee.add(ankle);
+    ankle.add(new THREE.Mesh(geos.shoe, mats.boot));
+
+    return { side, shoulder, elbow, hip, knee, ankle };
+  });
+
+  for (const l of limbs) {
+    l.shoulder.rotation.z = l.side * 0.105;
+    l.elbow.rotation.x = 0.12;
+    _ikTarget.set(l.side * 0.088, 0.079, 0);
+    solveTwoBoneIK(l.hip, l.knee, l.ankle, _ikTarget, _ikKnees, 0.427, 0.41);
+  }
+
+  root.userData = {
+    rig,
+    body,
+    head,
+    shadowDisk,
+    limbs,
+    walkPhase: Math.random() * Math.PI * 2,
+    age: 0,
+    strideSmooth: 0,
+    runSmooth: 0,
+    punchBlend: 0,
+  };
+  return root;
+}
+
+const PED_PANTS = [0x1f2937, 0x2a384b, 0x262626, 0x334155, 0x3a3228];
+const PED_SKIN = [0x9c6646, 0xb07552, 0x8b583c, 0xbe8562];
+const PED_HAIR = [0x1a1512, 0x221d1a, 0x141214];
+let _pedCounter = 0;
+
 export function createPedestrian3D(shirtColorHex) {
-  const g = new THREE.Group();
-  const shirtMat = matStd(shirtColorHex, 0.76, 0.04);
-  const pantsMat = matStd(0x1f2937, 0.85, 0.04);
-  const skinMat = matStd(0xd4966e, 0.75, 0.03);
-  const hairMat = matStd(0x18181b, 0.85, 0.04);
-
-  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.54, 4, 8), pantsMat);
-  legL.position.set(0, 0.38, -0.095);
-  legL.castShadow = true;
-  const legR = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.54, 4, 8), pantsMat);
-  legR.position.set(0, 0.38, 0.095);
-  legR.castShadow = true;
-
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.34, 6, 10), shirtMat);
-  torso.scale.set(0.74, 1, 1.12);
-  torso.position.set(0, 1.03, 0);
-  torso.castShadow = true;
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), skinMat);
-  head.position.set(0, 1.46, 0);
-  head.castShadow = true;
-
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.136, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
-  hair.position.set(-0.01, 1.48, 0);
-  g.add(legL, legR, torso, head, hair);
-
-  g.userData = { legL, legR, phase: Math.random() * Math.PI * 2 };
-  return g;
+  const idx = _pedCounter++;
+  return buildLitePedestrian(
+    {
+      shirt: shirtColorHex,
+      seam: 0x1e293b,
+      trousers: PED_PANTS[idx % PED_PANTS.length],
+      boot: 0x2d3238,
+      bag: 0x27353f,
+      skin: PED_SKIN[idx % PED_SKIN.length],
+      hair: PED_HAIR[idx % PED_HAIR.length],
+    },
+    idx % 3 === 0
+  );
 }
 
 export function animatePedestrian3D(mesh, ped, dt) {
-  mesh.position.set(ped.x, 0, ped.y);
-  mesh.rotation.y = -ped.angle;
-  const spd = Math.hypot(ped.vx, ped.vy);
-  mesh.userData.phase += dt * (spd > 2.5 ? 12 : 7);
-  const swing = Math.sin(mesh.userData.phase) * 0.45;
-  mesh.userData.legL.rotation.z = swing;
-  mesh.userData.legR.rotation.z = -swing;
+  const speed = Math.hypot(ped.vx || 0, ped.vy || 0);
+  updateHumanLocomotion(
+    mesh,
+    {
+      x: ped.x,
+      y: ped.y,
+      groundY: Number.isFinite(ped.groundY) ? ped.groundY : 0.08,
+      jumpZ: 0,
+      angle: ped.angle || 0,
+      speed,
+      punching: false,
+    },
+    dt
+  );
 }
 
 // Realistic Sculpted 3D Vehicles using ExtrudeGeometry automotive silhouettes — nose pointing along +X

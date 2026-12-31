@@ -16,7 +16,7 @@ export const MISSIONS = [
     wantedStars: 0,
     checkpoints: [
       { ...latLngToMeters(28.6118, 77.0365), label: 'Student Centre Corner' },
-      { ...latLngToMeters(28.61175, 77.03725), label: 'APJ Complex Gate' },
+      { ...latLngToMeters(28.61170, 77.03744), label: 'APJ Complex Plaza' },
     ],
   },
   {
