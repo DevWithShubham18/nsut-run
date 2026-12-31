@@ -158,6 +158,8 @@ export class World3DEngine {
           triangles: this.renderer.info.render.triangles,
           geometries: this.renderer.info.memory.geometries,
           programs: this.renderer.info.programs?.length || 0,
+          avatarReady: Boolean(this.playerMesh?.userData?.glbReady),
+          avatarError: this.playerMesh?.userData?.glbError || null,
         }),
       };
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 function matStd(color, roughness = 0.45, metalness = 0.25, extra = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -442,419 +443,294 @@ function updateHumanLocomotion(mesh, { x, y, groundY = 0, jumpZ = 0, angle = 0, 
   }
 }
 
-let _realShirtTex = null;
-function getRealUserShirtTexture() {
-  if (_realShirtTex) return _realShirtTex;
-  const t = new THREE.TextureLoader().load('assets/avatar/shirt.jpg');
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1.55, 1.55);
-  t.colorSpace = THREE.SRGBColorSpace;
-  _realShirtTex = t;
-  return _realShirtTex;
+const _glbLoader = new GLTFLoader();
+const _poseQ1 = new THREE.Quaternion();
+const _poseQ2 = new THREE.Quaternion();
+const _poseQ3 = new THREE.Quaternion();
+const _tmpAxis = new THREE.Vector3();
+const _tmpInvW = new THREE.Quaternion();
+
+function applyModelSpaceRotation(bone, modelAxis, angle) {
+  if (!bone || !angle) return;
+  bone.getWorldQuaternion(_tmpInvW).invert();
+  _tmpAxis.copy(modelAxis).applyQuaternion(_tmpInvW).normalize();
+  bone.quaternion.multiply(_poseQ1.setFromAxisAngle(_tmpAxis, angle));
 }
 
-let _realJeansTex = null;
-function getRealUserJeansTexture() {
-  if (_realJeansTex) return _realJeansTex;
-  const t = new THREE.TextureLoader().load('assets/avatar/jeans.jpg');
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1.8, 2.2);
-  t.colorSpace = THREE.SRGBColorSpace;
-  _realJeansTex = t;
-  return _realJeansTex;
-}
-
-let _realHairTex = null;
-function getRealUserHairTexture() {
-  if (_realHairTex) return _realHairTex;
-  const t = new THREE.TextureLoader().load('assets/avatar/hair.jpg');
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2.0, 2.0);
-  t.colorSpace = THREE.SRGBColorSpace;
-  _realHairTex = t;
-  return _realHairTex;
-}
-
-let _realFaceTex = null;
-function getRealUserFaceTexture() {
-  if (_realFaceTex) return _realFaceTex;
-  const t = new THREE.TextureLoader().load('assets/avatar/face.jpg');
-  t.wrapS = THREE.ClampToEdgeWrapping;
-  t.wrapT = THREE.ClampToEdgeWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.colorSpace = THREE.SRGBColorSpace;
-  _realFaceTex = t;
-  return _realFaceTex;
-}
-
-function makeRealUserHeadGeometry() {
-  const rings = [
-    [-0.132, 0.044, 0.046, -0.028],
-    [-0.118, 0.058, 0.062, -0.021],
-    [-0.105, 0.070, 0.074, -0.015],
-    [-0.090, 0.078, 0.082, -0.012],
-    [-0.072, 0.085, 0.089, -0.010],
-    [-0.052, 0.090, 0.095, -0.008],
-    [-0.032, 0.093, 0.099, -0.006],
-    [-0.012, 0.095, 0.101, -0.004],
-    [0.008, 0.096, 0.102, -0.002],
-    [0.028, 0.096, 0.102, -0.001],
-    [0.048, 0.095, 0.101, 0.0],
-    [0.068, 0.092, 0.098, 0.001],
-    [0.088, 0.086, 0.091, 0.002],
-    [0.106, 0.072, 0.077, 0.002],
-    [0.120, 0.050, 0.054, 0.0],
-    [0.128, 0.024, 0.028, 0.0],
-  ];
-
-  // Subdivide ring bands cleanly (30 horizontal rings x 48 angular segments) for smooth 3D nose/brow/lip sculpting
-  const denseRings = [];
-  for (let i = 0; i < rings.length - 1; i++) {
-    const a = rings[i];
-    const b = rings[i + 1];
-    denseRings.push(a);
-    denseRings.push([
-      (a[0] + b[0]) * 0.5,
-      (a[1] + b[1]) * 0.5,
-      (a[2] + b[2]) * 0.5,
-      (a[3] + b[3]) * 0.5,
-    ]);
-  }
-  denseRings.push(rings[rings.length - 1]);
-
-  const segments = 48;
-  const roundness = 0.87;
-  const points = [];
-  const uv = [];
-  const indices = [];
-  const power = (val) => Math.sign(val) * Math.pow(Math.abs(val), roundness);
-  const clamp = (val, lo, hi) => (val < lo ? lo : val > hi ? hi : val);
-  const smooth = (edge0, edge1, x) => {
-    const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-    return t * t * (3 - 2 * t);
+function makeGlbBoneHandle(bone, isUpperTrunk = false) {
+  if (!bone) return null;
+  const invW = bone.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const fwdAxisWorld = isUpperTrunk ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-1, 0, 0);
+  return {
+    bone,
+    aposeQuat: bone.quaternion.clone(),
+    restPos: bone.position.clone(),
+    axFwd: fwdAxisWorld.clone().applyQuaternion(invW).normalize(),
+    axYaw: new THREE.Vector3(0, 1, 0).applyQuaternion(invW).normalize(),
+    axRoll: new THREE.Vector3(0, 0, 1).applyQuaternion(invW).normalize(),
   };
+}
 
-  denseRings.forEach(([y, width, depth, offset = 0], row) => {
-    // Exact vertical registration against face.jpg (chin=-0.105 -> v=0.1654, hairline=+0.095 -> v=0.8278)
-    const vRaw = 0.1654 + ((y - (-0.105)) / 0.200) * (0.8278 - 0.1654);
-    const v = clamp(vRaw, 0.04, 0.96);
+function setGlbBonePose(handle, pitch = 0, yaw = 0, roll = 0) {
+  if (!handle) return;
+  const q = handle.bone.quaternion;
+  q.copy(handle.aposeQuat);
+  if (pitch) q.multiply(_poseQ1.setFromAxisAngle(handle.axFwd, pitch));
+  if (yaw) q.multiply(_poseQ2.setFromAxisAngle(handle.axYaw, yaw));
+  if (roll) q.multiply(_poseQ3.setFromAxisAngle(handle.axRoll, roll));
+}
 
-    for (let column = 0; column <= segments; column++) {
-      const frac = column / segments;
-      const angle = frac * Math.PI * 2 + Math.PI * 0.5;
-      let px = power(Math.cos(angle)) * width;
-      const py = y;
-      let pz = offset + power(Math.sin(angle)) * depth;
-
-      // Sculpt anatomically registered 3D facial relief on front hemisphere (pz < 0)
-      if (pz < 0) {
-        const frontW = clamp(-pz / Math.max(0.02, depth), 0, 1);
-
-        // Nose bridge + softly rounded nasal tip & alar wings aligned to face.jpg (eyes=+0.0334, tip=-0.0007)
-        const noseBridge =
-          -0.0145 *
-          Math.exp(-Math.pow(px / 0.013, 2)) *
-          smooth(-0.012, 0.003, py) *
-          (1 - smooth(0.022, 0.042, py));
-        const noseTip = -0.0085 * Math.exp(-Math.pow(px / 0.014, 2) - Math.pow((py + 0.002) / 0.014, 2));
-        const alarFlare =
-          -0.0035 *
-          (Math.exp(-Math.pow((px - 0.014) / 0.009, 2)) + Math.exp(-Math.pow((px + 0.014) / 0.009, 2))) *
-          Math.exp(-Math.pow((py + 0.005) / 0.011, 2));
-
-        // Gentle brow ridge above eyes (+0.046) & natural orbital socket recess at eye centers (+-0.0415, +0.033)
-        const browRidge = -0.0038 * Math.exp(-Math.pow(px / 0.068, 2) - Math.pow((py - 0.046) / 0.011, 2));
-        const eyeSocket =
-          0.0032 *
-          (Math.exp(-Math.pow((px - 0.0415) / 0.018, 2)) + Math.exp(-Math.pow((px + 0.0415) / 0.018, 2))) *
-          Math.exp(-Math.pow((py - 0.033) / 0.014, 2));
-
-        // Fuller cheek contour & soft mouth/chin projection aligned to mouth (-0.0405) & chin (-0.092)
-        const cheekPush =
-          -0.0042 *
-          (Math.exp(-Math.pow((px - 0.044) / 0.026, 2)) + Math.exp(-Math.pow((px + 0.044) / 0.026, 2))) *
-          Math.exp(-Math.pow((py - 0.004) / 0.026, 2));
-        const lipPush = -0.0042 * Math.exp(-Math.pow(px / 0.024, 2) - Math.pow((py + 0.0405) / 0.012, 2));
-        const chinPush = -0.0035 * Math.exp(-Math.pow(px / 0.026, 2) - Math.pow((py + 0.090) / 0.018, 2));
-
-        pz += frontW * (noseBridge + noseTip + alarFlare + browRidge + eyeSocket + cheekPush + lipPush + chinPush);
-      }
-
-      // Non-mirrored 1:1 planar facial projection: character left (-X) maps to right side of photo (u > 0.5)
-      // Back hemisphere (frac < 0.25 or > 0.75) slides strictly into outer uniform skin margins (<0.15 or >0.85)
-      let u;
-      if (frac >= 0.25 && frac <= 0.75) {
-        u = clamp(0.5 - px * 3.567, 0.04, 0.96);
-      } else if (frac < 0.25) {
-        const edgeU = clamp(0.5 + width * 3.567, 0.78, 0.92);
-        const t = 1 - frac / 0.25;
-        u = edgeU + (0.96 - edgeU) * t;
-      } else {
-        const edgeU = clamp(0.5 - width * 3.567, 0.08, 0.22);
-        const t = (frac - 0.75) / 0.25;
-        u = edgeU + (0.04 - edgeU) * t;
-      }
-
-      points.push(px, py, pz);
-      uv.push(u, v);
-
-      if (row && column) {
-        const i = points.length / 3 - 1;
-        const j = i - segments - 1;
-        indices.push(j - 1, i - 1, i, j - 1, i, j);
+function bakeGlbAvatarRig(modelRoot) {
+  const rawBones = {};
+  modelRoot.traverse((obj) => {
+    obj.frustumCulled = false;
+    if (obj.isBone) rawBones[obj.name] = obj;
+    if (obj.isMesh) {
+      const n = (obj.name || '').toLowerCase();
+      const isAlphaCard = n.includes('eyeao') || n.includes('eyelash');
+      const isHair = n.includes('hair');
+      obj.castShadow = !isAlphaCard;
+      obj.receiveShadow = !isAlphaCard && !isHair;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.shadowSide == null) m.shadowSide = THREE.FrontSide;
       }
     }
   });
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const normals = geometry.attributes.normal;
-  const avg = new THREE.Vector3();
-  const other = new THREE.Vector3();
-  for (let i = 0; i < normals.count; i += segments + 1) {
-    avg.fromBufferAttribute(normals, i).add(other.fromBufferAttribute(normals, i + segments)).normalize();
-    for (const j of [i, i + segments]) normals.setXYZ(j, avg.x, avg.y, avg.z);
+  // Relax T-pose bind arms cleanly down beside the torso before caching bone axes
+  modelRoot.updateMatrixWorld(true);
+  applyModelSpaceRotation(rawBones.LeftShoulder, new THREE.Vector3(0, 0, -1), 0.1);
+  applyModelSpaceRotation(rawBones.RightShoulder, new THREE.Vector3(0, 0, 1), 0.1);
+  applyModelSpaceRotation(rawBones.LeftArm, new THREE.Vector3(0, 0, -1), 1.33);
+  applyModelSpaceRotation(rawBones.RightArm, new THREE.Vector3(0, 0, 1), 1.33);
+  modelRoot.updateMatrixWorld(true);
+
+  return {
+    Hips: makeGlbBoneHandle(rawBones.Hips, true),
+    Spine: makeGlbBoneHandle(rawBones.Spine, true),
+    Spine1: makeGlbBoneHandle(rawBones.Spine1, true),
+    Spine2: makeGlbBoneHandle(rawBones.Spine2, true),
+    Neck: makeGlbBoneHandle(rawBones.Neck, true),
+    Head: makeGlbBoneHandle(rawBones.Head, true),
+    LeftArm: makeGlbBoneHandle(rawBones.LeftArm, false),
+    LeftForeArm: makeGlbBoneHandle(rawBones.LeftForeArm, false),
+    RightArm: makeGlbBoneHandle(rawBones.RightArm, false),
+    RightForeArm: makeGlbBoneHandle(rawBones.RightForeArm, false),
+    LeftUpLeg: makeGlbBoneHandle(rawBones.LeftUpLeg, false),
+    LeftLeg: makeGlbBoneHandle(rawBones.LeftLeg, false),
+    LeftFoot: makeGlbBoneHandle(rawBones.LeftFoot, false),
+    RightUpLeg: makeGlbBoneHandle(rawBones.RightUpLeg, false),
+    RightLeg: makeGlbBoneHandle(rawBones.RightLeg, false),
+    RightFoot: makeGlbBoneHandle(rawBones.RightFoot, false),
+  };
+}
+
+function updateGlbProtagonistLocomotion(mesh, { x, y, groundY = 0, jumpZ = 0, angle = 0, speed = 0, punching = false }, dt) {
+  const ud = mesh.userData;
+  const { avatarPivot, shadowDisk, glbBones } = ud;
+  const ease = (rate) => 1 - Math.exp(-rate * dt);
+
+  mesh.position.set(x, groundY, y);
+  mesh.rotation.y = -angle;
+
+  const jumpY = Math.max(0, jumpZ || 0);
+  avatarPivot.position.y = 0.008 + jumpY;
+  shadowDisk.scale.setScalar(Math.max(0.52, 1 - jumpY * 0.28));
+
+  const targetWalk = THREE.MathUtils.smoothstep(speed, 0.18, 1.35);
+  const targetRun = THREE.MathUtils.smoothstep(speed, 5.8, 9.2);
+  ud.strideSmooth = THREE.MathUtils.lerp(ud.strideSmooth, targetWalk, ease(14));
+  ud.runSmooth = THREE.MathUtils.lerp(ud.runSmooth, targetRun, ease(10));
+  ud.punchBlend = THREE.MathUtils.lerp(ud.punchBlend, punching ? 1 : 0, ease(punching ? 26 : 14));
+  ud.age += dt;
+  if (speed > 0.25) {
+    const rate = 2.85 - ud.runSmooth * 0.55;
+    ud.walkPhase = (ud.walkPhase + speed * dt * rate) % (Math.PI * 2);
   }
-  return geometry;
+
+  if (!glbBones) {
+    if (ud.fallbackMesh) {
+      updateHumanLocomotion(ud.fallbackMesh, { x: 0, y: 0, groundY: 0, jumpZ, angle: 0, speed, punching }, dt);
+      ud.fallbackMesh.position.set(0, 0, 0);
+      ud.fallbackMesh.rotation.y = 0;
+    }
+    return;
+  }
+
+  const walk = ud.strideSmooth;
+  const run = ud.runSmooth;
+  const p = ud.walkPhase;
+  const idleWeight = 1 - walk;
+
+  if (jumpY > 0.06) {
+    setGlbBonePose(glbBones.Hips, 0.08, 0, 0);
+    setGlbBonePose(glbBones.Spine, 0.1, 0, 0);
+    setGlbBonePose(glbBones.Spine1, 0.06, 0, 0);
+    setGlbBonePose(glbBones.Spine2, 0.08, 0, 0);
+    setGlbBonePose(glbBones.Head, -0.1, 0, 0);
+    setGlbBonePose(glbBones.LeftArm, 0.72, 0, 0.16);
+    setGlbBonePose(glbBones.LeftForeArm, 0.85, 0, 0);
+    setGlbBonePose(glbBones.RightArm, -0.58, 0, -0.16);
+    setGlbBonePose(glbBones.RightForeArm, 0.65, 0, 0);
+    setGlbBonePose(glbBones.LeftUpLeg, 0.78, 0, 0.03);
+    setGlbBonePose(glbBones.LeftLeg, -0.96, 0, 0);
+    setGlbBonePose(glbBones.LeftFoot, -0.22, 0, 0);
+    setGlbBonePose(glbBones.RightUpLeg, -0.34, 0, -0.03);
+    setGlbBonePose(glbBones.RightLeg, -0.48, 0, 0);
+    setGlbBonePose(glbBones.RightFoot, -0.26, 0, 0);
+    return;
+  }
+
+  const lSin = Math.sin(p);
+  const rSin = -lSin;
+  const lSwingRec = Math.max(0, Math.cos(p));
+  const rSwingRec = Math.max(0, -Math.cos(p));
+  const legAmp = (0.48 + 0.34 * run) * walk;
+  const armAmp = (0.42 + 0.44 * run) * walk;
+  const trunkLean = (0.04 + 0.19 * run) * walk + 0.014 * Math.sin(ud.age * 1.9) * idleWeight;
+  const w = ud.punchBlend;
+
+  if (glbBones.Hips) {
+    glbBones.Hips.bone.position.y =
+      glbBones.Hips.restPos.y -
+      walk * (0.015 + 0.022 * run) * Math.abs(Math.cos(p)) +
+      idleWeight * 0.004 * Math.sin(ud.age * 2.0);
+  }
+  setGlbBonePose(glbBones.Hips, trunkLean * 0.25, 0.065 * lSin * walk, 0.024 * lSin * walk);
+  setGlbBonePose(glbBones.Spine, trunkLean * 0.35, THREE.MathUtils.lerp(-0.04 * lSin * walk, -0.14, w), 0);
+  setGlbBonePose(glbBones.Spine1, trunkLean * 0.25, THREE.MathUtils.lerp(-0.04 * lSin * walk, -0.12, w), 0);
+  setGlbBonePose(glbBones.Spine2, trunkLean * 0.2, THREE.MathUtils.lerp(-0.08 * lSin * walk, -0.22, w), 0);
+  setGlbBonePose(glbBones.Neck, -trunkLean * 0.3, 0.05 * lSin * walk, 0);
+  setGlbBonePose(
+    glbBones.Head,
+    -trunkLean * 0.4,
+    0.05 * lSin * walk + 0.025 * Math.sin(ud.age * 0.9) * idleWeight + 0.16 * w,
+    0
+  );
+
+  let lArmFwd = -lSin * armAmp + 0.02 * Math.sin(ud.age * 1.7) * idleWeight;
+  let rArmFwd = -rSin * armAmp - 0.02 * Math.sin(ud.age * 1.7) * idleWeight;
+  let lElbow = 0.15 + (0.14 + 0.56 * run) * walk + Math.max(0, -lSin) * (0.28 + 0.22 * run) * walk;
+  let rElbow = 0.15 + (0.14 + 0.56 * run) * walk + Math.max(0, -rSin) * (0.28 + 0.22 * run) * walk;
+  if (w > 0.01) {
+    rArmFwd = THREE.MathUtils.lerp(rArmFwd, 1.48, w);
+    rElbow = THREE.MathUtils.lerp(rElbow, 0.16, w);
+    lArmFwd = THREE.MathUtils.lerp(lArmFwd, -0.35, w);
+    lElbow = THREE.MathUtils.lerp(lElbow, 0.85, w);
+  }
+  setGlbBonePose(glbBones.LeftArm, lArmFwd, 0, 0.04 * run * walk);
+  setGlbBonePose(glbBones.RightArm, rArmFwd, 0, -0.04 * run * walk);
+  setGlbBonePose(glbBones.LeftForeArm, lElbow, 0, 0);
+  setGlbBonePose(glbBones.RightForeArm, rElbow, 0, 0);
+
+  const lThigh = lSin * legAmp + 0.04 * run * walk;
+  const rThigh = rSin * legAmp + 0.04 * run * walk;
+  const lKnee = -(
+    0.05 +
+    (0.08 + 0.14 * run) * walk +
+    lSwingRec * (0.68 + 0.44 * run) * walk +
+    Math.max(0, -lSin) * 0.18 * walk
+  );
+  const rKnee = -(
+    0.05 +
+    (0.08 + 0.14 * run) * walk +
+    rSwingRec * (0.68 + 0.44 * run) * walk +
+    Math.max(0, -rSin) * 0.18 * walk
+  );
+  setGlbBonePose(glbBones.LeftUpLeg, lThigh, 0, 0.02);
+  setGlbBonePose(glbBones.RightUpLeg, rThigh, 0, -0.02);
+  setGlbBonePose(glbBones.LeftLeg, lKnee, 0, 0);
+  setGlbBonePose(glbBones.RightLeg, rKnee, 0, 0);
+  setGlbBonePose(glbBones.LeftFoot, (-lThigh * 0.35 + lSwingRec * 0.28) * walk, 0, 0);
+  setGlbBonePose(glbBones.RightFoot, (-rThigh * 0.35 + rSwingRec * 0.28) * walk, 0, 0);
 }
 
 function buildUserProtagonist3D() {
   const root = new THREE.Group();
-  const rig = new THREE.Group();
-  rig.rotation.y = -Math.PI / 2;
-  root.add(rig);
-
   const geos = getHumanGeometries();
-  const shirtTex = getRealUserShirtTexture();
-  const denimTex = getRealUserJeansTexture();
-  const hairTex = getRealUserHairTexture();
-  const faceTex = getRealUserFaceTexture();
   const shadeTex = getShadeTexture();
-
-  // Relaxed torso/sleeve/denim build matched closely to user full-body stance
-  const campTorsoGeo = makeProfileGeometry([
-    [-0.068, 0.198, 0.148], [-0.04, 0.200, 0.150], [0.002, 0.195, 0.140],
-    [0.055, 0.197, 0.140], [0.14, 0.187, 0.127], [0.24, 0.193, 0.135],
-    [0.355, 0.212, 0.143], [0.418, 0.232, 0.131], [0.456, 0.214, 0.120],
-    [0.484, 0.166, 0.102], [0.512, 0.088, 0.08],
-  ]);
-  const shortSleeveGeo = makeProfileGeometry([
-    [-0.202, 0.074, 0.074], [-0.182, 0.077, 0.077], [-0.115, 0.078, 0.080],
-    [-0.045, 0.076, 0.080], [0, 0.066, 0.064], [0.032, 0.044, 0.044], [0.042, 0, 0],
-  ]);
-  const relaxedThighGeo = makeProfileGeometry([
-    [-0.442, 0.086, 0.088], [-0.40, 0.088, 0.092], [-0.34, 0.090, 0.094],
-    [-0.25, 0.096, 0.102], [-0.115, 0.105, 0.113], [0.021, 0.096, 0.104],
-  ]);
-  const relaxedShinGeo = makeProfileGeometry([
-    [-0.39, 0.076, 0.077], [-0.355, 0.077, 0.079], [-0.31, 0.076, 0.077],
-    [-0.18, 0.080, 0.083], [-0.08, 0.081, 0.083], [0.007, 0.080, 0.085], [0.03, 0.074, 0.074],
-  ]);
-  const portraitHeadGeo = makeRealUserHeadGeometry();
-
-  // Contoured back-and-sides hair shell hugged naturally to skull crown
-  const sculptedHairGeo = makeProfileGeometry([
-    [-0.064, 0.076, 0.046, 0.050],
-    [-0.015, 0.096, 0.072, 0.032],
-    [0.038, 0.100, 0.093, 0.016],
-    [0.076, 0.101, 0.100, 0.006],
-    [0.106, 0.090, 0.092, 0.004],
-    [0.128, 0.062, 0.064, 0.0],
-    [0.136, 0, 0, 0.002],
-  ]);
-
-  const matShirt = new THREE.MeshStandardMaterial({
-    map: shirtTex,
-    roughness: 0.86,
-    metalness: 0.02,
-  });
-  const matDenim = new THREE.MeshStandardMaterial({
-    map: denimTex,
-    color: 0xffffff,
-    roughness: 0.88,
-    metalness: 0.02,
-  });
-  // Exact matched daylight skin (#c37053) + emissiveMap on face so features stay vibrant even shaded
-  const matSkin = new THREE.MeshStandardMaterial({
-    color: 0xc37053,
-    emissive: 0xc37053,
-    emissiveIntensity: 0.24,
-    roughness: 0.68,
-    metalness: 0.02,
-  });
-  const matFace = new THREE.MeshStandardMaterial({
-    map: faceTex,
-    emissive: 0xffffff,
-    emissiveMap: faceTex,
-    emissiveIntensity: 0.24,
-    roughness: 0.66,
-    metalness: 0.02,
-  });
-  const matHair = new THREE.MeshStandardMaterial({
-    map: hairTex,
-    color: 0xffffff,
-    emissive: 0x161418,
-    emissiveIntensity: 0.14,
-    roughness: 0.78,
-    metalness: 0.04,
-  });
-  const matBoot = new THREE.MeshStandardMaterial({ color: 0x24272d, roughness: 0.76, metalness: 0.04 });
-  const matSole = new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: 0.84, metalness: 0.02 });
-  const matButton = new THREE.MeshStandardMaterial({ color: 0x2a2623, roughness: 0.4, metalness: 0.15 });
-  const matGoldWire = new THREE.MeshStandardMaterial({ color: 0xdfc07a, roughness: 0.22, metalness: 0.9 });
-
-  const addMesh = (parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, cast = true) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.scale.set(sx, sy, sz);
-    m.castShadow = cast;
-    m.receiveShadow = true;
-    parent.add(m);
-    return m;
-  };
-  const addJoint = (parent, x, y, z) => {
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    parent.add(g);
-    return g;
-  };
 
   const shadowDisk = new THREE.Mesh(
     geos.shadowPlane,
-    new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: 0.76, depthWrite: false })
+    new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: 0.78, depthWrite: false })
   );
   shadowDisk.rotation.x = -Math.PI / 2;
-  shadowDisk.position.set(-0.04, 0.012, 0);
+  shadowDisk.position.set(0, 0.012, 0);
   root.add(shadowDisk);
 
-  // Body & botanical leaf camp-collar shirt
-  const body = addJoint(rig, 0, 0.92, 0);
-  addMesh(body, geos.pelvis, matDenim);
-  addMesh(body, campTorsoGeo, matShirt);
-
-  // Solid seamless neck + upper-chest V-neck skin volume (zero hollow gap at 3/4 angles)
-  addMesh(body, geos.sphere, matSkin, 0, 0.532, -0.004, 0.074, 0.108, 0.076);
-  addMesh(body, geos.sphere, matSkin, 0, 0.478, -0.046, 0.072, 0.064, 0.074, false);
-
-  // Flush folded Cuban camp collar hugged tightly onto shoulders + shirt chest
-  const backCollar = addMesh(
-    body,
-    new THREE.TorusGeometry(0.078, 0.018, 6, 16, Math.PI * 1.32),
-    matShirt,
-    0,
-    0.496,
-    0.004,
-    1,
-    1,
-    0.96
-  );
-  backCollar.rotation.set(Math.PI / 2 + 0.16, 0, -Math.PI * 0.16);
-  for (const side of [-1, 1]) {
-    const lapel = addMesh(body, geos.box, matShirt, side * 0.039, 0.458, -0.096, 0.048, 0.014, 0.078, false);
-    lapel.rotation.set(0.48, side * 0.28, -side * 0.42);
-  }
-  for (const [by, bz] of [
-    [0.37, -0.145],
-    [0.25, -0.137],
-    [0.13, -0.129],
-    [0.01, -0.142],
-  ]) {
-    addMesh(body, geos.sphere, matButton, 0, by, bz, 0.008, 0.008, 0.004, false);
-  }
-
-  // Real photo-mapped sculpted 3D head + ears (zero blocking front eye/nose boxes)
-  const head = addJoint(body, 0, 0.677, -0.006);
-  addMesh(head, portraitHeadGeo, matFace);
-  for (const side of [-1, 1]) {
-    addMesh(head, geos.sphere, matSkin, side * 0.095, 0.014, 0.004, 0.015, 0.032, 0.018, false);
-  }
-
-  // Natural fitted layered hair revealing user forehead & hairline from face.jpg
-  addMesh(head, sculptedHairGeo, matHair, 0, 0.005, 0.008);
-  const topCrown = addMesh(head, geos.sphere, matHair, 0.004, 0.100, 0.004, 0.092, 0.032, 0.095);
-  topCrown.rotation.z = -0.06;
-  const frontWave = addMesh(head, geos.sphere, matHair, 0.016, 0.094, -0.024, 0.068, 0.020, 0.048);
-  frontWave.rotation.set(0.20, -0.22, -0.22);
-  const sideSweep = addMesh(head, geos.sphere, matHair, -0.045, 0.088, -0.016, 0.050, 0.020, 0.048);
-  sideSweep.rotation.set(0.14, 0.24, 0.26);
-  for (const side of [-1, 1]) {
-    addMesh(head, geos.sphere, matHair, side * 0.089, 0.038, 0.012, 0.021, 0.044, 0.052);
-  }
-
-  // Subtle 3D brushed-gold glasses temple arms extending seamlessly from front frame edges in face.jpg to ears
-  for (const side of [-1, 1]) {
-    const templeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.072, 0.037, -0.066),
-      new THREE.Vector3(side * 0.096, 0.033, -0.020),
-      new THREE.Vector3(side * 0.098, 0.025, 0.015),
-    ]);
-    head.add(new THREE.Mesh(new THREE.TubeGeometry(templeCurve, 10, 0.0014, 5, false), matGoldWire));
-  }
-
-  // Articulated Limbs (short botanical camp sleeves, washed straight jeans, dark sneakers)
-  const limbs = [-1, 1].map((side) => {
-    const shoulder = addJoint(body, side * 0.209, 0.415, 0);
-    addMesh(shoulder, shortSleeveGeo, matShirt);
-    addMesh(shoulder, geos.sphere, matSkin, 0, -0.221, 0, 0.053, 0.088, 0.056);
-
-    const elbow = addJoint(shoulder, 0, -0.248, 0);
-    addMesh(elbow, geos.forearm, matSkin);
-    addMesh(elbow, geos.sphere, matSkin, 0, -0.272, -0.007, 0.036, 0.072, 0.046);
-    addMesh(elbow, geos.sphere, matSkin, -side * 0.023, -0.254, -0.043, 0.018, 0.038, 0.019);
-
-    const hip = addJoint(rig, side * 0.095, 0.917, 0);
-    addMesh(hip, relaxedThighGeo, matDenim);
-
-    const knee = addJoint(hip, 0, -0.427, 0);
-    addMesh(knee, geos.sphere, matDenim, 0, 0, 0, 0.082, 0.084, 0.084);
-    addMesh(knee, relaxedShinGeo, matDenim);
-
-    const ankle = addJoint(knee, 0, -0.41, 0);
-    addMesh(ankle, geos.shoe, matBoot);
-    addMesh(ankle, geos.sole, matSole);
-    addMesh(ankle, geos.box, matSole, 0, 0.004, 0.063, 0.048, 0.012, 0.004, false);
-
-    return { side, shoulder, elbow, hip, knee, ankle };
+  // Brief fallback silhouette visible only until assets/avatar/model.glb completes loading
+  const fallbackMesh = buildSculptedHuman({
+    palette: {
+      shirt: 0x16171b,
+      seam: 0x2a2623,
+      trousers: 0x454f5e,
+      skin: 0xc37053,
+      hair: 0x161418,
+      white: 0xe6e2d8,
+      eye: 0x1b110b,
+      boot: 0x24272d,
+      sole: 0xe6e2d8,
+      lens: 0x3b66f5,
+      buckle: 0xdfc07a,
+    },
+    withBackpack: false,
+    withWatch: false,
+    withShades: true,
+    castShadows: false,
   });
+  root.add(fallbackMesh);
 
-  for (const l of limbs) {
-    l.shoulder.rotation.z = l.side * 0.115;
-    l.elbow.rotation.x = 0.12;
-    _ikTarget.set(l.side * 0.095, 0.079, 0);
-    solveTwoBoneIK(l.hip, l.knee, l.ankle, _ikTarget, _ikKnees, 0.427, 0.41);
-  }
+  // Pivot aligns model.glb (+Z forward, -0.008m sole min-Y) onto local +X forward & y=0 ground plane
+  const avatarPivot = new THREE.Group();
+  avatarPivot.rotation.y = Math.PI / 2;
+  avatarPivot.position.y = 0.008;
+  root.add(avatarPivot);
 
   root.userData = {
-    rig,
-    body,
-    head,
+    avatarPivot,
     shadowDisk,
-    limbs,
+    fallbackMesh,
+    glbBones: null,
+    glbReady: false,
+    glbError: null,
     walkPhase: 0,
     age: 0,
     strideSmooth: 0,
     runSmooth: 0,
     punchBlend: 0,
   };
+
+  _glbLoader.load(
+    'assets/avatar/model.glb',
+    (gltf) => {
+      const modelRoot = gltf.scene;
+      const glbBones = bakeGlbAvatarRig(modelRoot);
+      avatarPivot.add(modelRoot);
+      root.userData.glbBones = glbBones;
+      root.userData.glbReady = true;
+      fallbackMesh.visible = false;
+      updateGlbProtagonistLocomotion(root, { x: root.position.x, y: root.position.z, groundY: root.position.y, angle: -root.rotation.y }, 0);
+    },
+    undefined,
+    (err) => {
+      root.userData.glbError = String(err?.message || err || 'GLB load error');
+      console.error('Failed to load assets/avatar/model.glb:', err);
+    }
+  );
+
   return root;
 }
 
-// Custom 3D Main Character Protagonist matching the user's photo likeness & outfit
-// Forward direction in local space = +X
+// User's exact realistic 3D model protagonist (forward direction in local space = +X)
 export function createPlayerCharacter3D() {
   return buildUserProtagonist3D();
 }
 
 export function animatePlayerCharacter3D(mesh, player, dt) {
   const speed = Math.hypot(player.vx || 0, player.vy || 0);
-  updateHumanLocomotion(
+  updateGlbProtagonistLocomotion(
     mesh,
     {
       x: player.x,
