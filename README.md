@@ -30,7 +30,7 @@ npm run dev
 ```
 
 ## Attribution & Data Sources
-- **3D NSUT Campus Architecture & Sculpted Character IK**: Adapted from [`amananand958123/nsut-campus-3d`](https://github.com/amananand958123/nsut-campus-3d)
+
 - **Campus Buildings & Footpaths**: &copy; OpenStreetMap contributors (ODbL)
 - **Tree Canopy Coordinates**: Meta &amp; World Resources Institute (CC BY 4.0)
 - **PBR Stone, Brick, Road, Lawn &amp; Bark Textures**: Poly Haven (CC0)
