@@ -842,8 +842,8 @@ function update3DCamera(dt, nowMs) {
   const distBase = inVeh ? mode.distDrive + clamp(speed * 0.14, 0, 5.5) : mode.distWalk;
   const heightBase = inVeh ? mode.heightDrive + clamp(speed * 0.06, 0, 2.5) : mode.heightWalk;
 
-  const dist = Math.max(3.0, distBase + cameraCtrl.zoomOffset);
-  const height = Math.max(1.75, heightBase + cameraCtrl.pitchOffset);
+  const dist = Math.max(inVeh ? 3.4 : 1.45, distBase + cameraCtrl.zoomOffset);
+  const height = Math.max(1.35, heightBase + cameraCtrl.pitchOffset);
 
   const targetFocusX = player.x + (inVeh ? player.vehicle.vx * 0.02 : 0);
   const targetFocusZ = player.y + (inVeh ? player.vehicle.vy * 0.02 : 0);

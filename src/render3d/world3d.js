@@ -90,6 +90,7 @@ export class World3DEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
+    const tInit0 = performance.now();
     // Real Exact NSUT Campus 3D World (from amananand958123/nsut-campus-3d + Google Maps tiles)
     this.campusWorld = buildNsutCampusWorld({
       scene: this.scene,
@@ -101,6 +102,7 @@ export class World3DEngine {
       getCameraWorldPos: () => this.camera.position,
       isMobile,
     });
+    const tCampusMs = Math.round(performance.now() - tInit0);
 
     registerCampusRuntime({
       obstaclesLocal: this.campusWorld.obstaclesLocal,
@@ -108,6 +110,12 @@ export class World3DEngine {
     });
 
     this.sunDir = this.campusWorld.setTimeOfDay('afternoon');
+    this._baseShadowBias = this.sunLight.shadow.bias;
+    this._qualityLevel = 2; // 0: low/fast (no live shadows, capped DPR), 1: balanced, 2: full shadows
+    this._qFrames = 0;
+    this._qElapsed = 0;
+    this._qFast = 0;
+    this._lastFrameMs = 0;
 
     // Game layers on top of the exact NSUT campus
     this.roadGuideGroup = new THREE.Group();
@@ -138,6 +146,21 @@ export class World3DEngine {
     this.particleMeshes = [];
     this.skidPool = [];
     this.gpsLine = null;
+    this._initMs = { campusMs: tCampusMs, totalMs: Math.round(performance.now() - tInit0) };
+    if (typeof window !== 'undefined') {
+      window.__NSUT_DEBUG__ = {
+        getStats: () => ({
+          initMs: this._initMs,
+          frameMs: Math.round(this._lastFrameMs * 10) / 10,
+          qualityLevel: this._qualityLevel,
+          shadowAuto: this.renderer.shadowMap.autoUpdate,
+          calls: this.renderer.info.render.calls,
+          triangles: this.renderer.info.render.triangles,
+          geometries: this.renderer.info.memory.geometries,
+          programs: this.renderer.info.programs?.length || 0,
+        }),
+      };
+    }
   }
 
   resize() {
@@ -353,7 +376,51 @@ export class World3DEngine {
 
     this._syncSkidsAndParticles(entities);
 
+    const t0 = performance.now();
     this.renderer.render(this.scene, this.camera);
+    const frameMs = performance.now() - t0;
+    this._lastFrameMs = frameMs;
+    this._updateAdaptiveQuality(frameMs);
+  }
+
+  _updateAdaptiveQuality(frameMs) {
+    const frameIdx = this.renderer.info.render.frame;
+    if (frameIdx <= 2) return;
+    if (frameMs > 120 && this._qualityLevel > 0) {
+      this._lockFastMode = true;
+      this._setQualityLevel(0);
+      this._qFrames = 0;
+      this._qElapsed = 0;
+      this._qFast = 0;
+      return;
+    }
+    this._qFrames++;
+    this._qElapsed += frameMs;
+    if (this._qElapsed < 800) return;
+    const mean = this._qElapsed / this._qFrames;
+    this._qFast = !this._lockFastMode && mean < 19 ? this._qFast + this._qElapsed : 0;
+    let next = this._qualityLevel;
+    if (mean > 32) next = Math.max(0, next - 1);
+    else if (!this._lockFastMode && this._qFast >= 3000) next = Math.min(2, next + 1);
+    this._qFrames = 0;
+    this._qElapsed = 0;
+    if (next !== this._qualityLevel) {
+      this._qFast = 0;
+      this._setQualityLevel(next);
+    }
+  }
+
+  _setQualityLevel(level) {
+    this._qualityLevel = level;
+    const dpr = window.devicePixelRatio || 1;
+    const caps = [0.85, 1.25, 1.75];
+    const targetRatio = Math.min(dpr, caps[level] ?? 1.25);
+    if (Math.abs(this.renderer.getPixelRatio() - targetRatio) > 0.05) {
+      this.renderer.setPixelRatio(targetRatio);
+    }
+    const shadows = level >= 1;
+    this.renderer.shadowMap.autoUpdate = shadows;
+    this.sunLight.shadow.bias = shadows ? this._baseShadowBias : 2;
   }
 
   _syncMissionBeacons(missionManager, nowMs) {

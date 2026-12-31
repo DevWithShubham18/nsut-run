@@ -44,7 +44,7 @@ body,
   top: max(12px, env(safe-area-inset-top));
   left: max(14px, env(safe-area-inset-left));
   z-index: 20;
-  max-width: min(410px, calc(100vw - 290px));
+  max-width: min(460px, calc(100vw - 290px));
   display: flex;
   flex-direction: column;
   gap: 8px;

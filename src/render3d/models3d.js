@@ -442,30 +442,550 @@ function updateHumanLocomotion(mesh, { x, y, groundY = 0, jumpZ = 0, angle = 0, 
   }
 }
 
-// Sculpted, realistically proportioned NSUT Student Protagonist (~1.78m)
+let _botanicalShirtTex = null;
+function getBotanicalShirtTexture() {
+  if (_botanicalShirtTex) return _botanicalShirtTex;
+  if (typeof document === 'undefined') return null;
+  const W = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = W;
+  const ctx = c.getContext('2d');
+
+  // Deep matte charcoal-black shirt ground with fine weave
+  ctx.fillStyle = '#131417';
+  ctx.fillRect(0, 0, W, W);
+  ctx.fillStyle = 'rgba(255,255,255,0.022)';
+  for (let i = 0; i < W; i += 4) {
+    ctx.fillRect(i, 0, 1, W);
+    ctx.fillRect(0, i, W, 1);
+  }
+
+  // Dramatic cream etched split-frond botanical & bird-of-paradise foliage (photo 2)
+  const drawFrondFan = (cx, cy, rot, sc) => {
+    for (const ox of [-W, 0, W]) {
+      for (const oy of [-W, 0, W]) {
+        const px = cx + ox;
+        const py = cy + oy;
+        if (px < -180 || px > W + 180 || py < -180 || py > W + 180) continue;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(rot);
+        ctx.scale(sc, sc);
+
+        // Sweeping split palm/banana leaf blades + fine dense cream etching lines
+        ctx.strokeStyle = '#e5dbc6';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-4, 62);
+        ctx.bezierCurveTo(10, 18, 12, -26, -6, -68);
+        ctx.stroke();
+
+        const lobes = [
+          [-1, -55, -24, 34],
+          [-1, -30, -34, 42],
+          [-1, -4, -36, 44],
+          [-1, 22, -28, 36],
+          [1, -48, 22, 32],
+          [1, -22, 32, 42],
+          [1, 6, 30, 38],
+          [1, 30, 22, 28],
+        ];
+        for (const [side, yBase, xTip, len] of lobes) {
+          ctx.beginPath();
+          ctx.moveTo(0, yBase);
+          ctx.quadraticCurveTo(xTip * 0.55, yBase - 14, xTip, yBase + 6);
+          ctx.quadraticCurveTo(xTip * 0.65, yBase + 16, 0, yBase + 14);
+          ctx.strokeStyle = '#dfd4be';
+          ctx.lineWidth = 1.05;
+          ctx.stroke();
+
+          ctx.lineWidth = 0.78;
+          ctx.strokeStyle = '#cfc5af';
+          for (let f = 1; f <= 4; f++) {
+            const frac = f / 5;
+            ctx.beginPath();
+            ctx.moveTo(side * 2, yBase + f * 2.5);
+            ctx.quadraticCurveTo(xTip * frac * 0.65, yBase - 5 + f * 2.2, xTip * (0.45 + 0.5 * frac), yBase + f * 2.4);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+  };
+
+  const placements = [
+    [68, 72, 0.42, 0.92], [218, 54, -0.48, 0.88], [372, 82, 0.95, 0.94],
+    [136, 198, -0.82, 0.85], [298, 186, 0.18, 0.98], [448, 210, -1.18, 0.9],
+    [52, 336, 1.35, 0.88], [206, 326, -0.25, 0.96], [358, 344, 0.72, 0.86],
+    [118, 458, 2.3, 0.9], [278, 444, -2.5, 0.84], [436, 462, 1.95, 0.92],
+  ];
+  for (const [x, y, r, s] of placements) drawFrondFan(x, y, r, s);
+
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1.5, 1.5);
+  t.colorSpace = THREE.SRGBColorSpace;
+  _botanicalShirtTex = t;
+  return _botanicalShirtTex;
+}
+
+let _denimTex = null;
+function getDenimTexture() {
+  if (_denimTex) return _denimTex;
+  if (typeof document === 'undefined') return null;
+  const W = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = W;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#738292';
+  ctx.fillRect(0, 0, W, W);
+
+  // Subtle natural stonewashed twill without stark vertical stripes
+  ctx.strokeStyle = 'rgba(232, 240, 248, 0.11)';
+  ctx.lineWidth = 1;
+  for (let i = -W; i < W * 2; i += 3) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + W, W);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 180; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(245,248,255,0.035)' : 'rgba(28,38,52,0.035)';
+    ctx.fillRect((i * 53) % W, (i * 29) % W, 14, 5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2.5, 2.5);
+  t.colorSpace = THREE.SRGBColorSpace;
+  _denimTex = t;
+  return _denimTex;
+}
+
+let _portraitFaceTex = null;
+function getPortraitFaceTexture() {
+  if (_portraitFaceTex) return _portraitFaceTex;
+  if (typeof document === 'undefined') return null;
+  const W = 512;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // Natural balanced warm wheat skin tone matched to photo 2
+  ctx.fillStyle = '#c48d6d';
+  ctx.fillRect(0, 0, W, H);
+
+  // Soft neck/chin contour shadow
+  const neckGrad = ctx.createLinearGradient(0, H * 0.68, 0, H);
+  neckGrad.addColorStop(0, 'rgba(148, 96, 72, 0)');
+  neckGrad.addColorStop(1, 'rgba(110, 68, 48, 0.28)');
+  ctx.fillStyle = neckGrad;
+  ctx.fillRect(0, H * 0.68, W, H * 0.32);
+
+  // Natural rose warmth on cheeks
+  for (const cx of [W * 0.415, W * 0.585]) {
+    const g = ctx.createRadialGradient(cx, H * 0.57, 4, cx, H * 0.57, 46);
+    g.addColorStop(0, 'rgba(218, 128, 106, 0.22)');
+    g.addColorStop(1, 'rgba(218, 128, 106, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Soft orbital shadows
+  for (const ex of [W * 0.44, W * 0.56]) {
+    const eg = ctx.createRadialGradient(ex, H * 0.45, 2, ex, H * 0.45, 24);
+    eg.addColorStop(0, 'rgba(110, 64, 46, 0.22)');
+    eg.addColorStop(1, 'rgba(110, 64, 46, 0)');
+    ctx.fillStyle = eg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Nose bridge highlight & soft alar nostril shading
+  ctx.fillStyle = 'rgba(242, 194, 162, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(W * 0.5, H * 0.505, 9, 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(58, 30, 22, 0.48)';
+  ctx.beginPath();
+  ctx.ellipse(W * 0.484, H * 0.588, 4.6, 3.0, -0.2, 0, Math.PI * 2);
+  ctx.ellipse(W * 0.516, H * 0.588, 4.6, 3.0, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Natural parted lips matched to photo 2
+  const my = H * 0.725;
+  ctx.fillStyle = '#975b50';
+  ctx.beginPath();
+  ctx.moveTo(W * 0.46, my);
+  ctx.quadraticCurveTo(W * 0.482, my - 8, W * 0.5, my - 4.5);
+  ctx.quadraticCurveTo(W * 0.518, my - 8, W * 0.54, my);
+  ctx.quadraticCurveTo(W * 0.5, my + 3.5, W * 0.46, my);
+  ctx.fill();
+
+  ctx.fillStyle = '#aa6d60';
+  ctx.beginPath();
+  ctx.moveTo(W * 0.462, my + 1);
+  ctx.quadraticCurveTo(W * 0.5, my + 13, W * 0.538, my + 1);
+  ctx.quadraticCurveTo(W * 0.5, my + 3.5, W * 0.462, my + 1);
+  ctx.fill();
+
+  ctx.strokeStyle = '#66342c';
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.459, my + 0.5);
+  ctx.quadraticCurveTo(W * 0.5, my + 2.8, W * 0.541, my + 0.5);
+  ctx.stroke();
+
+  // Subtle chin beauty mark & cleft matched to photo 2
+  ctx.fillStyle = 'rgba(56, 32, 24, 0.55)';
+  ctx.beginPath();
+  ctx.arc(W * 0.518, H * 0.782, 2.0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  _portraitFaceTex = t;
+  return _portraitFaceTex;
+}
+
+function makePortraitHeadGeometry() {
+  const rings = [
+    [-0.130, 0.042, 0.044, -0.032],
+    [-0.106, 0.074, 0.078, -0.018],
+    [-0.076, 0.089, 0.094, -0.011],
+    [-0.042, 0.095, 0.101, -0.008],
+    [0.0, 0.097, 0.103, -0.004],
+    [0.042, 0.096, 0.102, 0.0],
+    [0.088, 0.088, 0.092, 0.002],
+    [0.126, 0.034, 0.038, 0.0],
+  ];
+  const segments = 32;
+  const roundness = 0.86;
+  const points = [];
+  const uv = [];
+  const indices = [];
+  const power = (v) => Math.sign(v) * Math.pow(Math.abs(v), roundness);
+
+  rings.forEach(([y, width, depth, offset = 0], row) => {
+    const v = Math.max(0, Math.min(1, (y + 0.13) / 0.256));
+    for (let column = 0; column <= segments; column++) {
+      const u = column / segments;
+      const angle = u * Math.PI * 2 + Math.PI * 0.5;
+      points.push(power(Math.cos(angle)) * width, y, offset + power(Math.sin(angle)) * depth);
+      uv.push(u, v);
+      if (row && column) {
+        const i = points.length / 3 - 1;
+        const j = i - segments - 1;
+        indices.push(j - 1, i - 1, i, j - 1, i, j);
+      }
+    }
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const normals = geometry.attributes.normal;
+  const avg = new THREE.Vector3();
+  const other = new THREE.Vector3();
+  for (let i = 0; i < normals.count; i += segments + 1) {
+    avg.fromBufferAttribute(normals, i).add(other.fromBufferAttribute(normals, i + segments)).normalize();
+    for (const j of [i, i + segments]) normals.setXYZ(j, avg.x, avg.y, avg.z);
+  }
+  return geometry;
+}
+
+function buildUserProtagonist3D() {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.rotation.y = -Math.PI / 2;
+  root.add(rig);
+
+  const geos = getHumanGeometries();
+  const clothTex = getClothTexture();
+  const shirtTex = getBotanicalShirtTexture();
+  const denimTex = getDenimTexture();
+  const faceTex = getPortraitFaceTexture();
+  const shadeTex = getShadeTexture();
+
+  const campTorsoGeo = makeProfileGeometry([
+    [-0.068, 0.194, 0.144], [-0.04, 0.196, 0.146], [0.002, 0.19, 0.136],
+    [0.055, 0.192, 0.136], [0.14, 0.182, 0.123], [0.24, 0.189, 0.132],
+    [0.355, 0.208, 0.14], [0.418, 0.228, 0.128], [0.456, 0.212, 0.118],
+    [0.484, 0.165, 0.10], [0.512, 0.088, 0.08],
+  ]);
+  const shortSleeveGeo = makeProfileGeometry([
+    [-0.202, 0.072, 0.072], [-0.182, 0.075, 0.075], [-0.115, 0.076, 0.078],
+    [-0.045, 0.074, 0.078], [0, 0.065, 0.062], [0.032, 0.044, 0.044], [0.042, 0, 0],
+  ]);
+  const relaxedThighGeo = makeProfileGeometry([
+    [-0.442, 0.084, 0.086], [-0.40, 0.086, 0.09], [-0.34, 0.088, 0.092],
+    [-0.25, 0.094, 0.1], [-0.115, 0.102, 0.11], [0.021, 0.094, 0.102],
+  ]);
+  const relaxedShinGeo = makeProfileGeometry([
+    [-0.39, 0.074, 0.075], [-0.355, 0.075, 0.077], [-0.31, 0.074, 0.075],
+    [-0.18, 0.078, 0.081], [-0.08, 0.079, 0.081], [0.007, 0.078, 0.083], [0.03, 0.072, 0.072],
+  ]);
+  const portraitHeadGeo = makePortraitHeadGeometry();
+
+  // Contoured back-and-sides hair shell leaving open forehead
+  const sculptedHairGeo = makeProfileGeometry([
+    [-0.066, 0.076, 0.045, 0.048],
+    [-0.015, 0.097, 0.072, 0.028],
+    [0.038, 0.104, 0.095, 0.006],
+    [0.076, 0.109, 0.105, -0.004],
+    [0.112, 0.102, 0.10, -0.006],
+    [0.142, 0.074, 0.074, -0.012],
+    [0.156, 0, 0, -0.004],
+  ]);
+
+  const matShirt = new THREE.MeshStandardMaterial({
+    map: shirtTex,
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  const matDenim = new THREE.MeshStandardMaterial({
+    map: denimTex || clothTex,
+    color: 0xdbe3eb,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const matSkin = new THREE.MeshStandardMaterial({
+    color: 0xc48d6d,
+    emissive: 0x3b2218,
+    emissiveIntensity: 0.12,
+    roughness: 0.68,
+    metalness: 0.02,
+  });
+  const matFace = new THREE.MeshStandardMaterial({
+    map: faceTex,
+    emissive: 0x3b2218,
+    emissiveIntensity: 0.14,
+    roughness: 0.65,
+    metalness: 0.02,
+  });
+  const matHair = new THREE.MeshStandardMaterial({ color: 0x151316, roughness: 0.76, metalness: 0.05 });
+  const matWhite = new THREE.MeshStandardMaterial({ color: 0xded6ca, roughness: 0.5, metalness: 0.02 });
+  const matIris = new THREE.MeshStandardMaterial({ color: 0x1b110b, roughness: 0.16, metalness: 0.08 });
+  const matBoot = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.76, metalness: 0.04 });
+  const matSole = new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: 0.84, metalness: 0.02 });
+  const matButton = new THREE.MeshStandardMaterial({ color: 0x2a2623, roughness: 0.4, metalness: 0.15 });
+  const matGoldWire = new THREE.MeshStandardMaterial({ color: 0xdfc07a, roughness: 0.22, metalness: 0.9 });
+  const matLens = new THREE.MeshPhysicalMaterial({
+    color: 0xdbeafe,
+    emissive: 0x3b66f5,
+    emissiveIntensity: 0.24,
+    transparent: true,
+    opacity: 0.2,
+    roughness: 0.06,
+    metalness: 0.35,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const addMesh = (parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, cast = true) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  const addJoint = (parent, x, y, z) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  };
+
+  const shadowDisk = new THREE.Mesh(
+    geos.shadowPlane,
+    new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, opacity: 0.76, depthWrite: false })
+  );
+  shadowDisk.rotation.x = -Math.PI / 2;
+  shadowDisk.position.set(-0.04, 0.012, 0);
+  root.add(shadowDisk);
+
+  // Body & camp-collar leaf shirt
+  const body = addJoint(rig, 0, 0.92, 0);
+  addMesh(body, geos.pelvis, matDenim);
+  addMesh(body, campTorsoGeo, matShirt);
+
+  // Neck & smooth open V-neck skin transition
+  addMesh(body, geos.sphere, matSkin, 0, 0.538, -0.006, 0.068, 0.104, 0.072);
+  const vNeckShape = new THREE.Shape([
+    new THREE.Vector2(-0.042, 0.044),
+    new THREE.Vector2(0.042, 0.044),
+    new THREE.Vector2(0, -0.046),
+  ]);
+  const vNeckMat = matSkin.clone();
+  vNeckMat.side = THREE.DoubleSide;
+  const vNeck = new THREE.Mesh(new THREE.ShapeGeometry(vNeckShape), vNeckMat);
+  vNeck.position.set(0, 0.465, -0.119);
+  vNeck.rotation.set(0.32, 0, 0);
+  body.add(vNeck);
+
+  // Flush folded Cuban camp collar (wraps smoothly around neck base and lies flat against chest)
+  const backCollar = addMesh(
+    body,
+    new THREE.TorusGeometry(0.086, 0.016, 6, 16, Math.PI * 1.15),
+    matShirt,
+    0,
+    0.506,
+    0.004,
+    1,
+    1,
+    1,
+    false
+  );
+  backCollar.rotation.set(Math.PI / 2, 0, -Math.PI * 0.075);
+  for (const side of [-1, 1]) {
+    const lapel = addMesh(body, geos.box, matShirt, side * 0.046, 0.464, -0.098, 0.046, 0.01, 0.072, false);
+    lapel.rotation.set(0.55, side * 0.22, -side * 0.48);
+  }
+  for (const [by, bz] of [
+    [0.37, -0.141],
+    [0.25, -0.133],
+    [0.13, -0.125],
+    [0.01, -0.138],
+  ]) {
+    addMesh(body, geos.sphere, matButton, 0, by, bz, 0.008, 0.008, 0.004, false);
+  }
+
+  // Head & sculpted portrait features
+  const head = addJoint(body, 0, 0.677, -0.006);
+  addMesh(head, portraitHeadGeo, matFace);
+
+  // Sculpted 3D nose bridge, rounded tip, and nostrils
+  const bridge = addMesh(head, geos.box, matSkin, 0, -0.005, -0.101, 0.018, 0.036, 0.018, false);
+  bridge.rotation.x = 0.24;
+  addMesh(head, geos.sphere, matSkin, 0, -0.022, -0.108, 0.016, 0.013, 0.015, false);
+  for (const side of [-1, 1]) {
+    addMesh(head, geos.sphere, matSkin, side * 0.013, -0.025, -0.102, 0.011, 0.009, 0.011, false);
+  }
+
+  // Relaxed natural eyes with upper eyelid contours, dark brown iris, and natural brows
+  for (const side of [-1, 1]) {
+    addMesh(head, geos.sphere, matWhite, side * 0.0365, 0.015, -0.095, 0.0155, 0.0068, 0.006, false);
+    addMesh(head, geos.sphere, matIris, side * 0.0365, 0.0145, -0.099, 0.0092, 0.0072, 0.005, false);
+    // Upper eyelid cover so gaze looks calm & lifelike
+    const lid = addMesh(head, geos.sphere, matSkin, side * 0.0365, 0.02, -0.096, 0.0165, 0.0055, 0.007, false);
+    lid.rotation.x = 0.25;
+    const brow = addMesh(head, geos.box, matHair, side * 0.037, 0.034, -0.098, 0.036, 0.0065, 0.008, false);
+    brow.rotation.z = -side * 0.07;
+    addMesh(head, geos.sphere, matSkin, side * 0.097, -0.011, 0.004, 0.016, 0.034, 0.019, false);
+  }
+
+  // Swept layered dark medium-short hair matching photo 2 (higher curved forehead line + angled swoop)
+  addMesh(head, sculptedHairGeo, matHair, 0, 0.006, 0.004);
+  const topCrown = addMesh(head, geos.sphere, matHair, 0.006, 0.114, -0.006, 0.096, 0.044, 0.098);
+  topCrown.rotation.z = -0.08;
+  const frontWave = addMesh(head, geos.sphere, matHair, 0.018, 0.098, -0.044, 0.082, 0.034, 0.058);
+  frontWave.rotation.set(0.28, -0.22, -0.26);
+  const sideSweep = addMesh(head, geos.sphere, matHair, -0.048, 0.086, -0.03, 0.056, 0.032, 0.058);
+  sideSweep.rotation.set(0.18, 0.28, 0.34);
+  for (const side of [-1, 1]) {
+    addMesh(head, geos.sphere, matHair, side * 0.092, 0.036, 0.008, 0.025, 0.054, 0.058);
+  }
+
+  // Larger signature brushed-gold geometric wire-frame glasses (photo 2 proportion)
+  const glassesGrp = new THREE.Group();
+  glassesGrp.position.set(0, 0.013, -0.117);
+  head.add(glassesGrp);
+
+  const rimPts = [
+    [-0.027, 0.021, 0],
+    [0.022, 0.022, 0],
+    [0.032, 0.008, 0.003],
+    [0.029, -0.016, 0.002],
+    [0.007, -0.024, 0],
+    [-0.018, -0.021, 0],
+    [-0.029, -0.002, 0],
+  ];
+  for (const side of [-1, 1]) {
+    const cx = side * 0.039;
+    const mappedPts = rimPts.map(([rx, ry, rz]) => new THREE.Vector3(cx + side * rx, ry, rz));
+    const curve = new THREE.CatmullRomCurve3(mappedPts, true, 'catmullrom', 0.25);
+    const rimGeo = new THREE.TubeGeometry(curve, 28, 0.002, 6, true);
+    glassesGrp.add(new THREE.Mesh(rimGeo, matGoldWire));
+
+    const lensShape = new THREE.Shape(mappedPts.map((p) => new THREE.Vector2(p.x, p.y)));
+    const lensMesh = new THREE.Mesh(new THREE.ShapeGeometry(lensShape), matLens);
+    lensMesh.position.z = 0.001;
+    glassesGrp.add(lensMesh);
+
+    const templeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(cx + side * 0.032, 0.009, 0.003),
+      new THREE.Vector3(side * 0.098, 0.007, 0.058),
+      new THREE.Vector3(side * 0.1, 0.003, 0.12),
+    ]);
+    glassesGrp.add(new THREE.Mesh(new THREE.TubeGeometry(templeCurve, 10, 0.0015, 5, false), matGoldWire));
+  }
+  const noseBridge = new THREE.LineCurve3(
+    new THREE.Vector3(-0.013, 0.011, 0.001),
+    new THREE.Vector3(0.013, 0.011, 0.001)
+  );
+  glassesGrp.add(new THREE.Mesh(new THREE.TubeGeometry(noseBridge, 6, 0.0017, 5, false), matGoldWire));
+
+  // Articulated Limbs (short botanical camp sleeves smoothly fitted on shoulders, washed jeans, sneakers)
+  const limbs = [-1, 1].map((side) => {
+    const shoulder = addJoint(body, side * 0.205, 0.415, 0);
+    addMesh(shoulder, shortSleeveGeo, matShirt);
+    addMesh(shoulder, geos.sphere, matSkin, 0, -0.221, 0, 0.052, 0.088, 0.055);
+
+    const elbow = addJoint(shoulder, 0, -0.248, 0);
+    addMesh(elbow, geos.forearm, matSkin);
+    addMesh(elbow, geos.sphere, matSkin, 0, -0.272, -0.007, 0.036, 0.072, 0.046);
+    addMesh(elbow, geos.sphere, matSkin, -side * 0.023, -0.254, -0.043, 0.018, 0.038, 0.019);
+
+    const hip = addJoint(rig, side * 0.093, 0.917, 0);
+    addMesh(hip, relaxedThighGeo, matDenim);
+
+    const knee = addJoint(hip, 0, -0.427, 0);
+    addMesh(knee, geos.sphere, matDenim, 0, 0, 0, 0.08, 0.082, 0.082);
+    addMesh(knee, relaxedShinGeo, matDenim);
+
+    const ankle = addJoint(knee, 0, -0.41, 0);
+    addMesh(ankle, geos.shoe, matBoot);
+    addMesh(ankle, geos.sole, matSole);
+    addMesh(ankle, geos.box, matSole, 0, 0.004, 0.063, 0.048, 0.012, 0.004, false);
+
+    return { side, shoulder, elbow, hip, knee, ankle };
+  });
+
+  for (const l of limbs) {
+    l.shoulder.rotation.z = l.side * 0.115;
+    l.elbow.rotation.x = 0.12;
+    _ikTarget.set(l.side * 0.093, 0.079, 0);
+    solveTwoBoneIK(l.hip, l.knee, l.ankle, _ikTarget, _ikKnees, 0.427, 0.41);
+  }
+
+  root.userData = {
+    rig,
+    body,
+    head,
+    shadowDisk,
+    limbs,
+    walkPhase: 0,
+    age: 0,
+    strideSmooth: 0,
+    runSmooth: 0,
+    punchBlend: 0,
+  };
+  return root;
+}
+
+// Custom 3D Main Character Protagonist matching the user's photo likeness & outfit
 // Forward direction in local space = +X
 export function createPlayerCharacter3D() {
-  return buildSculptedHuman({
-    palette: {
-      shirt: 0xb67548,
-      seam: 0x854128,
-      trousers: 0x263549,
-      boot: 0x2f353d,
-      sole: 0xe3dfd3,
-      bag: 0x24333d,
-      bagTrim: 0x455a66,
-      buckle: 0x9ca69d,
-      skin: 0xa26b49,
-      hair: 0x1d1815,
-      eye: 0x241d15,
-      white: 0xe4dccd,
-      lens: 0x0b101b,
-    },
-    withBackpack: true,
-    withWatch: true,
-    withShades: false,
-    castShadows: true,
-  });
+  return buildUserProtagonist3D();
 }
 
 export function animatePlayerCharacter3D(mesh, player, dt) {
